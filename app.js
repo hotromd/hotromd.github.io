@@ -212,41 +212,187 @@
     return tr("empty");
   }
 
-  function load() {
-    try { folders = JSON.parse(localStorage.getItem(KEY_FOLDERS) || "[]"); } catch (e) { folders = []; }
-    if (!Array.isArray(folders)) folders = [];
+  // ---------- storage (IndexedDB primary, localStorage fallback) ----------
+  var IDB_NAME = "mdhelper-db";
+  var IDB_VERSION = 1;
+  var IDB_STORE = "kv";
+  var storageMode = "idb"; // "idb" | "ls"
+  var idbPromise = null;
+  var tabId = uid();
+  var syncChannel = null;
+  try { if (typeof BroadcastChannel === "function") syncChannel = new BroadcastChannel("mdhelper-sync"); } catch (e) { syncChannel = null; }
+
+  function openIdb() {
+    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB unavailable"));
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(function (resolve, reject) {
+      var req;
+      try { req = window.indexedDB.open(IDB_NAME, IDB_VERSION); }
+      catch (err) { idbPromise = null; reject(err); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = function () {
+        var db = req.result;
+        db.onversionchange = function () { db.close(); idbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = function () { idbPromise = null; reject(req.error || new Error("IndexedDB open error")); };
+      req.onblocked = function () { idbPromise = null; reject(new Error("IndexedDB blocked")); };
+    });
+    return idbPromise;
+  }
+
+  function idbReadAll() {
+    return openIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readonly");
+        var store = tx.objectStore(IDB_STORE);
+        var out = { docs: null, folders: null, trash: null };
+        ["docs", "folders", "trash"].forEach(function (k) {
+          var r = store.get(k);
+          r.onsuccess = function () { if (r.result !== undefined) out[k] = r.result; };
+        });
+        tx.oncomplete = function () { resolve(out); };
+        tx.onerror = function () { reject(tx.error || new Error("IndexedDB read error")); };
+        tx.onabort = function () { reject(tx.error || new Error("IndexedDB read aborted")); };
+      });
+    });
+  }
+
+  function idbWriteAll(payload) {
+    return openIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        var store = tx.objectStore(IDB_STORE);
+        store.put(payload.docs, "docs");
+        store.put(payload.folders, "folders");
+        store.put(payload.trash, "trash");
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error || new Error("IndexedDB write error")); };
+        tx.onabort = function () { reject(tx.error || new Error("IndexedDB write aborted")); };
+      });
+    });
+  }
+
+  function readLocalFallback() {
+    var f = [], t = [], d = null;
+    try { f = JSON.parse(localStorage.getItem(KEY_FOLDERS) || "[]"); } catch (e) { f = []; }
+    try { t = JSON.parse(localStorage.getItem(KEY_TRASH) || "[]"); } catch (e) { t = []; }
+    try { d = JSON.parse(localStorage.getItem(KEY_DOCS) || "null"); } catch (e) { d = null; }
+    return {
+      docs: Array.isArray(d) ? d : null,
+      folders: Array.isArray(f) ? f : [],
+      trash: Array.isArray(t) ? t : []
+    };
+  }
+
+  function writeLocalFallback(payload) {
+    try {
+      localStorage.setItem(KEY_DOCS, JSON.stringify(payload.docs));
+      localStorage.setItem(KEY_FOLDERS, JSON.stringify(payload.folders));
+      localStorage.setItem(KEY_TRASH, JSON.stringify(payload.trash));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function hydrateLoadedData(data, shouldPersist) {
+    folders = Array.isArray(data.folders) ? data.folders : [];
     normalizeFolders();
-    try { trash = JSON.parse(localStorage.getItem(KEY_TRASH) || "[]"); } catch (e) { trash = []; }
-    if (!Array.isArray(trash)) trash = [];
-    try { docs = JSON.parse(localStorage.getItem(KEY_DOCS) || "null"); } catch (e) { docs = null; }
-    if (!Array.isArray(docs) || !docs.length) {
-      var old = localStorage.getItem(KEY_OLD);
+    trash = Array.isArray(data.trash) ? data.trash : [];
+    docs = Array.isArray(data.docs) && data.docs.length ? data.docs : null;
+    if (!docs) {
+      var old = null;
+      try { old = localStorage.getItem(KEY_OLD); } catch (e) {}
       docs = [newDoc(old === null ? tr("welcome") : old)];
-      persist(true);
+      shouldPersist = true;
     }
     // The textarea always uses "\n"; keep stored content consistent so search offsets match
     docs.forEach(function (d) { if (typeof d.content === "string") d.content = normalizeEol(d.content); });
-    var activeId = localStorage.getItem(KEY_ACTIVE);
+    var activeId = null;
+    try { activeId = localStorage.getItem(KEY_ACTIVE); } catch (e) {}
     current = docs.find(function (d) { return d.id === activeId; }) || sortedDocs()[0];
+    if (shouldPersist) persist(true);
   }
 
-  var persistTimer, lastSavedAt = "";
+  function load() {
+    return idbReadAll().then(function (data) {
+      storageMode = "idb";
+      if (Array.isArray(data.docs) && data.docs.length) {
+        hydrateLoadedData(data, false);
+        return;
+      }
+      // First run after upgrade: migrate any existing localStorage data into IndexedDB
+      var legacy = readLocalFallback();
+      var hasLegacy = (legacy.docs && legacy.docs.length) || legacy.folders.length || legacy.trash.length;
+      hydrateLoadedData(hasLegacy ? legacy : data, true);
+    }).catch(function () {
+      storageMode = "ls";
+      hydrateLoadedData(readLocalFallback(), false);
+    });
+  }
+
+  var persistTimer, lastSavedAt = "", persistSeq = 0, persistQueue = Promise.resolve();
+
+  function markSaved() {
+    var d = new Date();
+    lastSavedAt = pad(d.getHours()) + ":" + pad(d.getMinutes());
+    setSaveState(tr("saved", { time: lastSavedAt }));
+  }
+
+  function markSaveFull(quiet) {
+    setSaveState(tr("saveFull"), true);
+    if (!quiet) toast(tr("saveFullToast"), { type: "error", timeout: 6000 });
+  }
+
+  function notifyOtherTabs() {
+    if (!syncChannel) return;
+    try { syncChannel.postMessage({ type: "sync", sender: tabId, at: Date.now() }); } catch (e) {}
+  }
+
   function persist(quiet) {
     clearTimeout(persistTimer);
-    try {
-      localStorage.setItem(KEY_DOCS, JSON.stringify(docs));
-      localStorage.setItem(KEY_FOLDERS, JSON.stringify(folders));
-      localStorage.setItem(KEY_TRASH, JSON.stringify(trash));
-      if (current) localStorage.setItem(KEY_ACTIVE, current.id);
-      var d = new Date();
-      lastSavedAt = pad(d.getHours()) + ":" + pad(d.getMinutes());
-      setSaveState(tr("saved", { time: lastSavedAt }));
-      return true;
-    } catch (e) {
-      setSaveState(tr("saveFull"), true);
-      if (!quiet) toast(tr("saveFullToast"), { type: "error", timeout: 6000 });
-      return false;
+    if (current) {
+      try { localStorage.setItem(KEY_ACTIVE, current.id); } catch (e) {}
     }
+    var seq = ++persistSeq;
+    var payload = { docs: docs, folders: folders, trash: trash };
+    var run = function () {
+      if (seq < persistSeq) return Promise.resolve(true);
+      if (storageMode === "idb") {
+        return idbWriteAll(payload).then(function () {
+          markSaved();
+          notifyOtherTabs();
+          return true;
+        }, function (err) {
+          if (err && err.name === "QuotaExceededError") {
+            markSaveFull(quiet);
+            return false;
+          }
+          // Non-quota IndexedDB failure: fall back to localStorage so edits aren't lost
+          idbPromise = null;
+          if (writeLocalFallback(payload)) {
+            storageMode = "ls";
+            markSaved();
+            return true;
+          }
+          markSaveFull(quiet);
+          return false;
+        });
+      }
+      if (writeLocalFallback(payload)) {
+        markSaved();
+        return true;
+      }
+      markSaveFull(quiet);
+      return false;
+    };
+    var job = persistQueue.then(run, run);
+    persistQueue = job.catch(function () {});
+    return job;
   }
   function persistSoon() {
     setSaveState(tr("saving"));
@@ -3296,6 +3442,153 @@
     syncProToMarkdown();
   }
 
+  // ---------- Clipboard image -> data:image/...;base64 (Pro mode) ----------
+  var PASTE_IMG_KEEP_BYTES = 150 * 1024;       // <= 150 KB (or GIF): keep original
+  var PASTE_IMG_MAX_DIM = 1280;                // resize longest edge to max 1280px
+  var PASTE_IMG_QUALITY = 0.82;                // WebP (or JPEG fallback) quality
+  var PASTE_IMG_IDB_MAX_BYTES = 1024 * 1024;   // 1 MB cap when using IndexedDB
+  var PASTE_IMG_LS_MAX_BYTES = 300 * 1024;     // 300 KB cap when using localStorage fallback
+
+  function formatBytes(bytes) {
+    var n = Math.max(0, Number(bytes) || 0);
+    if (n >= 1024 * 1024) {
+      return (n / (1024 * 1024)).toLocaleString(window.I18N.locale, { maximumFractionDigits: 1 }) + " MB";
+    }
+    return Math.max(1, Math.round(n / 1024)) + " KB";
+  }
+
+  function dataUrlBytes(dataUrl) {
+    var comma = String(dataUrl || "").indexOf(",");
+    if (comma < 0) return 0;
+    var b64 = dataUrl.slice(comma + 1);
+    var padLen = b64.slice(-2) === "==" ? 2 : (b64.slice(-1) === "=" ? 1 : 0);
+    return Math.max(0, Math.floor((b64.length * 3) / 4) - padLen);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () { reject(new Error("read failed")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function encodeImageCanvas(img, maxDim, quality) {
+    var w = img.naturalWidth || img.width || 1;
+    var h = img.naturalHeight || img.height || 1;
+    if (w > maxDim || h > maxDim) {
+      var ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.max(1, Math.round(w * ratio));
+      h = Math.max(1, Math.round(h * ratio));
+    }
+    var canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+
+    var url = "";
+    try { url = canvas.toDataURL("image/webp", quality); } catch (e) { url = ""; }
+    if (url.indexOf("data:image/webp;") !== 0) {
+      // Fallback to JPEG with white background so transparent PNGs stay clean
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      url = canvas.toDataURL("image/jpeg", quality);
+    }
+    return { dataUrl: url, bytes: dataUrlBytes(url), w: w, h: h };
+  }
+
+  function optimizePastedImage(file) {
+    var maxBytes = storageMode === "idb" ? PASTE_IMG_IDB_MAX_BYTES : PASTE_IMG_LS_MAX_BYTES;
+    var type = (file.type || "").toLowerCase();
+    var isDirectType = /^image\/(?:png|jpe?g|webp|gif)$/.test(type);
+    var keepRaw = type === "image/gif" || (file.size <= PASTE_IMG_KEEP_BYTES && isDirectType);
+
+    if (keepRaw) {
+      if (file.size > maxBytes) {
+        return Promise.reject({ code: "too_large", size: file.size, max: maxBytes });
+      }
+      return readFileAsDataUrl(file).then(function (dataUrl) {
+        var bytes = dataUrlBytes(dataUrl) || file.size;
+        if (bytes > maxBytes) return Promise.reject({ code: "too_large", size: bytes, max: maxBytes });
+        return { dataUrl: dataUrl, origBytes: file.size, finalBytes: bytes, compressed: false };
+      });
+    }
+
+    return new Promise(function (resolve, reject) {
+      var objUrl = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(objUrl);
+        try {
+          var pass = encodeImageCanvas(img, PASTE_IMG_MAX_DIM, PASTE_IMG_QUALITY);
+          if (pass.bytes > maxBytes) {
+            // Second gentler pass for very detailed high-res screenshots
+            pass = encodeImageCanvas(img, 1024, 0.68);
+          }
+          // If original is already supported, within dimensions, and smaller than re-encoded, keep original
+          var origFitsDim = (img.naturalWidth || 0) <= PASTE_IMG_MAX_DIM && (img.naturalHeight || 0) <= PASTE_IMG_MAX_DIM;
+          if (isDirectType && origFitsDim && file.size > 0 && file.size <= pass.bytes && file.size <= maxBytes) {
+            readFileAsDataUrl(file).then(function (rawUrl) {
+              resolve({ dataUrl: rawUrl, origBytes: file.size, finalBytes: file.size, compressed: false });
+            }, reject);
+            return;
+          }
+          if (pass.bytes > maxBytes) {
+            reject({ code: "too_large", size: pass.bytes, max: maxBytes });
+            return;
+          }
+          resolve({
+            dataUrl: pass.dataUrl,
+            origBytes: file.size,
+            finalBytes: pass.bytes,
+            compressed: pass.bytes < file.size || (img.naturalWidth || 0) > pass.w || (img.naturalHeight || 0) > pass.h
+          });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error("image decode failed"));
+      };
+      img.src = objUrl;
+    });
+  }
+
+  function extractClipboardImages(dt) {
+    var out = [];
+    if (!dt) return out;
+    if (dt.items && dt.items.length) {
+      for (var i = 0; i < dt.items.length; i++) {
+        var it = dt.items[i];
+        if (it.kind === "file" && /^image\/(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(it.type || "")) {
+          var f = it.getAsFile();
+          if (f) out.push(f);
+        }
+      }
+    }
+    if (!out.length && dt.files && dt.files.length) {
+      for (var j = 0; j < dt.files.length; j++) {
+        var file = dt.files[j];
+        if (/^image\/(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(file.type || "")) out.push(file);
+      }
+    }
+    return out;
+  }
+
+  function isImageOnlyHtml(html) {
+    if (!html) return true;
+    var d = document.createElement("div");
+    d.innerHTML = html;
+    if (d.querySelector("table, pre, ul, ol, h1, h2, h3, h4, h5, h6, blockquote")) return false;
+    return !d.textContent.trim();
+  }
+
   function pasteIntoPro(e) {
     if (app.dataset.mode !== "pro" || !e.clipboardData) return;
     var active = document.activeElement;
@@ -3306,6 +3599,33 @@
     var html = e.clipboardData.getData("text/html");
     var richHtml = html ? normalizePastedTables(sanitizePastedHtml(html)) : "";
     var plain = e.clipboardData.getData("text/plain");
+    var images = extractClipboardImages(e.clipboardData);
+
+    // Handle direct image paste (screenshots, copied files, or "Copy image")
+    if (images.length && isImageOnlyHtml(richHtml)) {
+      e.preventDefault();
+      rememberProSelection();
+      var imgFile = images[0];
+      var altName = (imgFile.name || "").replace(/\.[^.]+$/, "").trim() || "image";
+      optimizePastedImage(imgFile).then(function (res) {
+        if (app.dataset.mode !== "pro") return;
+        restoreProSelection();
+        insertProHtml('<img src="' + escapeHtml(res.dataUrl) + '" alt="' + escapeHtml(altName) + '">');
+        if (res.compressed && res.origBytes > 0) {
+          toast(tr("pro.imgPastedCompressed", { from: formatBytes(res.origBytes), to: formatBytes(res.finalBytes) }));
+        } else {
+          toast(tr("pro.imgPasted", { size: formatBytes(res.finalBytes) }));
+        }
+      }, function (err) {
+        if (err && err.code === "too_large") {
+          toast(tr("pro.imgTooLarge", { size: formatBytes(err.size), max: formatBytes(err.max) }), { type: "error", timeout: 5000 });
+        } else {
+          toast(tr("pro.imgPasteFail"), { type: "error" });
+        }
+      });
+      return;
+    }
+
     var isTsv = !richHtml && plain.indexOf("\t") >= 0;
     if (!richHtml && !plain) return;
     e.preventDefault();
@@ -3710,7 +4030,7 @@
 
   function safePasteUrl(value, image) {
     var url = value.trim();
-    if (image && /^data:image\/(?:png|gif|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(url) && url.length <= 1000000) {
+    if (image && /^data:image\/(?:png|gif|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(url) && url.length <= 1500000) {
       return url;
     }
     return (image ? /^https?:/i : /^(?:https?:|mailto:|#)/i).test(url) ? url : "";
@@ -4364,9 +4684,11 @@
       if (!existing) { docs.push(doc); added++; }
       else if (doc.updated > existing.updated) { Object.assign(existing, doc); updated++; }
     });
-    if (!persist()) return;
-    open(docs.indexOf(current) >= 0 ? current : sortedDocs()[0]);
-    toast(tr("restore.done", { added: added, updated: updated }), { timeout: 4000 });
+    persist().then(function (ok) {
+      if (!ok) return;
+      open(docs.indexOf(current) >= 0 ? current : sortedDocs()[0]);
+      toast(tr("restore.done", { added: added, updated: updated }), { timeout: 4000 });
+    });
   }
 
   // ---------- file open ----------
@@ -5242,7 +5564,7 @@
     var k = e.key.toLowerCase();
     if (mod && !e.altKey && !e.shiftKey && k === "s") {
       e.preventDefault();
-      if (persist()) toast(tr("savedToast"));
+      persist().then(function (ok) { if (ok) toast(tr("savedToast")); });
     } else if (mod && !e.altKey && !e.shiftKey && k === "o") {
       e.preventDefault();
       $("file-input").click();
@@ -5276,36 +5598,68 @@
   });
 
   // Keep this tab in sync when another tab edits the documents
+  function applyExternalState(freshDocs, freshFolders, freshTrash) {
+    if (Array.isArray(freshFolders)) {
+      folders = freshFolders;
+      normalizeFolders();
+    }
+    if (Array.isArray(freshTrash)) trash = freshTrash;
+    if (Array.isArray(freshDocs) && freshDocs.length) {
+      freshDocs.forEach(function (d) { if (typeof d.content === "string") d.content = normalizeEol(d.content); });
+      docs = freshDocs;
+      var same = current && docs.find(function (d) { return d.id === current.id; });
+      if (same) {
+        current = same;
+        if (same.content !== editor.value) {
+          var s = editor.selectionStart, en = editor.selectionEnd;
+          editor.value = same.content;
+          editor.setSelectionRange(Math.min(s, editor.value.length), Math.min(en, editor.value.length));
+          if (app.dataset.mode === "pro") refreshProEditor();
+          render();
+          updateStats();
+        }
+        renderTitle();
+        if (!renamingId) renderList();
+      } else {
+        current = null;
+        open(sortedDocs()[0]);
+      }
+    } else if (Array.isArray(freshFolders)) {
+      if (!renamingId) renderList();
+      renderTitle();
+    }
+  }
+
+  if (syncChannel) {
+    syncChannel.onmessage = function (ev) {
+      if (!ev.data || ev.data.type !== "sync" || ev.data.sender === tabId) return;
+      if (storageMode !== "idb") return;
+      idbReadAll().then(function (data) {
+        applyExternalState(data.docs, data.folders, data.trash);
+      }).catch(function () {});
+    };
+  }
+
   window.addEventListener("storage", function (e) {
+    if (storageMode !== "ls") return;
     if (e.key === KEY_FOLDERS && e.newValue) {
       try {
         var fs = JSON.parse(e.newValue);
-        if (Array.isArray(fs)) { folders = fs; if (!renamingId) renderList(); renderTitle(); }
+        if (Array.isArray(fs)) applyExternalState(null, fs, null);
+      } catch (x) {}
+      return;
+    }
+    if (e.key === KEY_TRASH && e.newValue) {
+      try {
+        var trs = JSON.parse(e.newValue);
+        if (Array.isArray(trs)) { trash = trs; if (!renamingId) renderList(); }
       } catch (x) {}
       return;
     }
     if (e.key !== KEY_DOCS || !e.newValue) return;
     var fresh;
     try { fresh = JSON.parse(e.newValue); } catch (x) { return; }
-    if (!Array.isArray(fresh) || !fresh.length) return;
-    docs = fresh;
-    var same = current && docs.find(function (d) { return d.id === current.id; });
-    if (same) {
-      current = same;
-      if (same.content !== editor.value) {
-        var s = editor.selectionStart, en = editor.selectionEnd;
-        editor.value = same.content;
-        editor.setSelectionRange(Math.min(s, editor.value.length), Math.min(en, editor.value.length));
-        if (app.dataset.mode === "pro") refreshProEditor();
-        render();
-        updateStats();
-      }
-      renderTitle();
-      renderList();
-    } else {
-      current = null;
-      open(sortedDocs()[0]);
-    }
+    applyExternalState(fresh, null, null);
   });
 
   // Print always uses the light theme
@@ -5324,6 +5678,10 @@
     openTabUrls.forEach(function (u) { URL.revokeObjectURL(u); });
     openTabUrls = [];
   });
+  window.addEventListener("pagehide", function () {
+    clearTimeout(persistTimer);
+    persist(true);
+  });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") { clearTimeout(persistTimer); persist(true); }
   });
@@ -5341,10 +5699,11 @@
   applySortMenu();
   $("btn-sync").setAttribute("aria-pressed", String(prefs.sync));
   root.classList.toggle("sidebar-collapsed", !prefs.sidebar && !isMobile());
-  load();
-  setMode(prefs.mode);
-  open(current);
-  setOutline(!!prefs.outline && !isMobile());
+  load().then(function () {
+    setMode(prefs.mode);
+    open(current);
+    setOutline(!!prefs.outline && !isMobile());
+  });
 
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", function () {
