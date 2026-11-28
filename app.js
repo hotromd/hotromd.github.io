@@ -3124,7 +3124,7 @@
     var done = function (css) {
       var hasMath = body.indexOf("katex") >= 0;
       var katexLink = hasMath ? '<link rel="stylesheet" href="' + KATEX_CSS + '" crossorigin="anonymous">\n' : "";
-      var html = '<!DOCTYPE html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n' +
+      var html = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + title + "</title>\n" +
         katexLink +
         "<style>\n" + css + "\nbody.markdown-body{box-sizing:border-box;max-width:900px;margin:0 auto;padding:40px 24px}" +

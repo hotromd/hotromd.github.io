@@ -1,42 +1,56 @@
+<div align="center">
+
 # MD Helper
 
-Ứng dụng web miễn phí để đọc, viết, quản lý và xuất tài liệu Markdown ngay trong trình duyệt — một sản phẩm của **[Hỗ Trợ Giải Pháp Số (Hotroso)](https://hotroso.github.io/)**.
+**Free, local-first Markdown editor, reader, and exporter right in your browser.**
 
-Dùng thử ngay tại **[hotromd.github.io](https://hotromd.github.io/)** (hỗ trợ cả **Tiếng Việt** và **English**, cài được như ứng dụng **PWA** để dùng offline).
+[![Launch App](https://img.shields.io/badge/Launch-mdhelper.github.io-0969DA?style=flat-square&logo=markdown&logoColor=white)](https://mdhelper.github.io/)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-2EA44F?style=flat-square&logo=pwa&logoColor=white)](https://mdhelper.github.io/)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local-1F2328?style=flat-square)](https://mdhelper.github.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
 
-## Tính năng nổi bật
+</div>
 
-- **4 chế độ làm việc (`Alt+1/2/3/4`)**:
-  - **Soạn thảo (Edit)**, **Chia đôi (Split)**, **Xem trước (Preview)** và **Chuyên nghiệp (Pro)** — sửa trực tiếp trên giao diện hiển thị với thanh công cụ định dạng, bảng lưới chọn kích thước, thanh công cụ hàng/cột bảng tương tác, popover chèn ảnh/liên kết, sửa Callout và công thức toán; tài liệu vẫn lưu chuẩn Markdown (kèm HTML nhúng đã làm sạch khi cần).
-- **Hỗ trợ Markdown mở rộng**:
-  - GitHub Flavored Markdown (GFM), danh sách công việc (bấm tick trực tiếp ở chế độ xem trước),
+---
+
+Try it live at **[mdhelper.github.io](https://mdhelper.github.io/)** — zero installation, zero account required, and installable as an offline **Progressive Web App (PWA)**.
+
+## Features
+
+- **Four Editing Modes (`Alt+1/2/3/4`)**:
+  - **Edit**, **Split**, **Preview**, and **Pro (WYSIWYG)** — edit rendered content directly with a formatting toolbar, interactive table grid picker, row/column controls, media/link popovers, and inline callout/math editing while storing clean Markdown.
+- **Smart Paste & Clean Markdown Tables**:
+  - Paste tables from **Excel, Google Sheets, Word, Notion, or web pages** directly into Pro mode — noisy presentation styles are stripped automatically so regular tables become **clean GFM Markdown pipe tables** (preserving alignment, bold/italic/code/links, and line breaks), while tables with merged cells (`colspan`/`rowspan`) gracefully stay as sanitized HTML.
+  - Select text and paste a URL to turn it into a Markdown link automatically.
+- **Rich Markdown Extensions**:
+  - GitHub Flavored Markdown (GFM) & clickable task checkboxes,
   - **GitHub Alerts** (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`),
-  - Công thức toán **LaTeX / KaTeX** (`$inline$` và `$$block$$`),
-  - Sơ đồ **Mermaid** (tự chuyển thành ảnh khi xuất Word hoặc sao chép),
-  - Tô màu cú pháp code (`highlight.js`).
-- **Dán thông minh (Smart Paste)**:
-  - Dán bảng và nội dung có định dạng trực tiếp từ **Excel, Google Sheets, Word** (giữ bảng, màu, viền, font, căn lề).
-  - Bôi đen văn bản rồi dán URL để tự tạo liên kết Markdown.
-- **Quản lý nhiều tài liệu**:
-  - Thư mục (kéo-thả tài liệu và thả file `.md` trực tiếp vào thư mục), ghim tài liệu, sắp xếp, mẫu tài liệu (**Templates**), mục lục tự động (**Outline/TOC**),
-  - Tìm kiếm toàn văn không dấu trên tất cả tài liệu (`/` hoặc `Ctrl+Shift+F`), Tìm & Thay thế trong tài liệu (`Ctrl+F` / `Ctrl+H`),
-  - **Thùng rác (Trash)** cho phép khôi phục tài liệu đã xóa.
-- **Xuất & Sao lưu linh hoạt**:
-  - Xuất **Markdown (`.md`)**, **HTML**, **Word**, **PDF**, **ZIP** (xuất toàn bộ tài liệu dạng `.md`), sao chép từng khối/mục có giữ định dạng khi rê chuột, và sao lưu/khôi phục toàn bộ dữ liệu dạng **JSON**.
-- **Giao diện & Quyền riêng tư**:
-  - Giao diện **Sáng / Tối / Tự động**, hỗ trợ PWA offline.
-  - Tự động lưu trong bộ nhớ trình duyệt trên thiết bị hiện tại; **không gửi tài liệu lên máy chủ**.
+  - **KaTeX** LaTeX math (`$inline$` and `$$block$$`),
+  - **Mermaid** diagrams (rendered inline and converted to images when exporting to Word or copying),
+  - Syntax highlighting (`highlight.js`).
+- **Nested Folders & Multi-Document Workspace**:
+  - Organize documents into **unlimited nested folders** with drag-and-drop for both documents and folders, subtree counts, collapsible tree view, and automatic parent promotion with **Undo** on delete.
+  - Pin documents, sort by date/title/length, create from **Templates**, navigate via live **Outline (TOC)**, run accent-insensitive **Global Search** (`/` or `Ctrl+Shift+F`), **Find & Replace** (`Ctrl+F` / `Ctrl+H`), and restore deleted docs from **Trash**.
+- **Flexible Export & Backup**:
+  - Export to **Markdown (`.md`)**, **HTML**, **Word (`.doc`)**, **PDF**, or bulk **ZIP** (preserving nested folder paths); hover any block or heading in Preview to copy with formatting; back up and restore your full workspace as **JSON**.
+- **Privacy-First & Offline PWA**:
+  - 100% client-side — your documents stay in your browser storage on your device and are never uploaded to any server.
+  - Light / Dark / System theme, plus built-in English & Vietnamese UI toggle.
 
-## Chạy trên máy
+## Run Locally
 
-Không cần cài đặt hay build. Clone repository, mở thư mục dự án và chạy một web server tĩnh:
+No build step or dependencies required. Clone the repository and serve it with any static HTTP server:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Sau đó mở <http://localhost:8000/>. Ứng dụng dùng `marked` và CSS giao diện có sẵn trong `lib/`; các thư viện bổ sung như highlight code, KaTeX và Mermaid được tải theo nhu cầu khi tài liệu sử dụng.
+Then open <http://localhost:8000/>. Core parsing (`marked`) and base styles live in `lib/`; syntax highlighting, KaTeX, and Mermaid load on demand from CDN when used.
 
-## Lưu ý dữ liệu
+## Data Storage Note
 
-Tài liệu được lưu cục bộ trong trình duyệt hiện tại và không tự đồng bộ giữa các thiết bị. Hãy dùng chức năng **Sao lưu** hoặc **Xuất tất cả dạng Markdown (.zip)** để lưu bản dự phòng an toàn.
+Documents are stored locally in your current browser and do not sync automatically across browsers or devices. Use **Back up all documents** (JSON) or **Export all as Markdown (.zip)** to keep a safe backup.
+
+## License
+
+Released under the [MIT License](LICENSE).

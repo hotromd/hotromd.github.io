@@ -52,10 +52,10 @@
     "<li>Deleted documents are kept in the <b>Trash</b> at the bottom of the list so you can restore them anytime.</li>" +
     "<li>Data is stored only in this browser. Use <b>Back up</b> or <b>Export all as Markdown (.zip)</b> (the ⋮ button below the list) to keep a safe copy.</li>" +
     "</ul>" +
-    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://hotromd.github.io/\">hotromd.github.io</a>) is a product of " +
-    "<a href=\"https://hotroso.github.io/\" target=\"_blank\" rel=\"noopener\">Hỗ Trợ Giải Pháp Số</a> (hotroso.github.io). " +
+    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) is a free, open-source Markdown workspace " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>). " +
     "Your documents stay in this browser on this device and are never sent to a server.</p>" +
-    "<p class=\"about\">© 2026 Hỗ Trợ Giải Pháp Số. All rights reserved.</p>";
+    "<p class=\"about\">© 2026 MD Helper. Released under the MIT License.</p>";
 
   var helpVi =
     '<div class="help-cols">' +
@@ -98,13 +98,13 @@
     "<li>Tài liệu đã xoá được lưu trong mục <b>Thùng rác</b> ở cuối danh sách để bạn khôi phục bất cứ lúc nào.</li>" +
     "<li>Dữ liệu chỉ lưu trong trình duyệt này. Dùng <b>Sao lưu</b> hoặc <b>Xuất tất cả file .md (.zip)</b> (nút ⋮ cuối danh sách) để giữ bản an toàn.</li>" +
     "</ul>" +
-    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://hotromd.github.io/\">hotromd.github.io</a>) là một sản phẩm của " +
-    "<a href=\"https://hotroso.github.io/\" target=\"_blank\" rel=\"noopener\">Hỗ Trợ Giải Pháp Số</a> (hotroso.github.io). " +
+    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) là ứng dụng soạn thảo Markdown mã nguồn mở miễn phí " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>). " +
     "Tài liệu của bạn chỉ lưu trong trình duyệt trên máy này, không gửi lên máy chủ nào.</p>" +
-    "<p class=\"about\">© 2026 Hỗ Trợ Giải Pháp Số. Bảo lưu mọi quyền.</p>";
+    "<p class=\"about\">© 2026 MD Helper. Phát hành theo giấy phép MIT.</p>";
 
   var welcomeEn = "# Welcome to MD Helper\n\n" +
-    "> A product of [Hỗ Trợ Giải Pháp Số](https://hotroso.github.io/) (hotroso.github.io). All rights reserved. " +
+    "> Free, open-source Markdown editor ([mdhelper.github.io](https://mdhelper.github.io/) · [GitHub](https://github.com/mdhelper)). " +
     "Your documents are stored only in this browser.\n\n" +
     "Paste or type Markdown on the left; the preview appears on the right.\n\n" +
     "## Highlights\n\n" +
@@ -125,7 +125,7 @@
     "> Press `Ctrl+/` to see every shortcut.\n";
 
   var welcomeVi = "# Chào mừng đến MD Helper\n\n" +
-    "> Một sản phẩm của [Hỗ Trợ Giải Pháp Số](https://hotroso.github.io/) (hotroso.github.io). Bảo lưu mọi quyền. " +
+    "> Ứng dụng soạn thảo Markdown mã nguồn mở miễn phí ([mdhelper.github.io](https://mdhelper.github.io/) · [GitHub](https://github.com/mdhelper)). " +
     "Tài liệu chỉ lưu trong trình duyệt trên máy bạn.\n\n" +
     "Dán hoặc gõ markdown vào khung bên trái, bản xem trước hiện bên phải.\n\n" +
     "## Có gì\n\n" +
@@ -151,7 +151,7 @@
       "lang.switch": "Language: English. Click to switch to Tiếng Việt",
       "lang.switched": "Language: English",
       "app.name": "MD Helper",
-      "brand.title": "MD Helper - a product of Hỗ Trợ Giải Pháp Số",
+      "brand.title": "MD Helper - Local-first Markdown editor in your browser",
       "sidebar.toggle": "Show/hide document list (Ctrl+\\)",
       "sidebar.toggleAria": "Show/hide document list",
       "mode.aria": "Display mode",
@@ -226,7 +226,7 @@
       "pro.invalidTableSize": "Choose a whole number within the allowed table size.",
       "pro.invalidUrl": "Use an http, https, or mailto URL.",
       "zoom.aria": "Font size", "zoom.dec": "Smaller text", "zoom.inc": "Larger text",
-      "maker": "© 2026 · A product of Hỗ Trợ Giải Pháp Số (hotroso.github.io). All rights reserved.",
+      "maker": "© 2026 MD Helper · Open Source on GitHub",
       "drop": "Drop Markdown files here to open them",
 
       "welcome": welcomeEn,
@@ -403,7 +403,7 @@
       "lang.switch": "Ngôn ngữ: Tiếng Việt. Nhấp để chuyển sang English",
       "lang.switched": "Ngôn ngữ: Tiếng Việt",
       "app.name": "MD Helper",
-      "brand.title": "MD Helper - một sản phẩm của Hỗ Trợ Giải Pháp Số",
+      "brand.title": "MD Helper - Trình soạn thảo Markdown chạy ngay trong trình duyệt",
       "sidebar.toggle": "Ẩn/hiện danh sách tài liệu (Ctrl+\\)",
       "sidebar.toggleAria": "Ẩn/hiện danh sách tài liệu",
       "mode.aria": "Chế độ hiển thị",
@@ -478,7 +478,7 @@
       "pro.invalidTableSize": "Hãy chọn số nguyên trong giới hạn kích thước bảng.",
       "pro.invalidUrl": "Hãy dùng địa chỉ http, https hoặc mailto.",
       "zoom.aria": "Cỡ chữ", "zoom.dec": "Giảm cỡ chữ", "zoom.inc": "Tăng cỡ chữ",
-      "maker": "© 2026 · Một sản phẩm của Hỗ Trợ Giải Pháp Số (hotroso.github.io). Bảo lưu mọi quyền.",
+      "maker": "© 2026 MD Helper · Mã nguồn mở trên GitHub",
       "drop": "Thả file markdown vào đây để mở",
 
       "welcome": welcomeVi,
