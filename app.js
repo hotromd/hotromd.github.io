@@ -520,15 +520,17 @@
     w.appendChild(pre);
   }
 
-  function buildDiagramActions() {
+  function buildDiagramActions(inPro) {
     var bar = document.createElement("div");
     bar.className = "mermaid-actions";
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", tr("mermaid.actions"));
-    [
+    var items = [
       { action: "zoom", icon: "maximize", label: tr("mermaid.zoom") },
       { action: "open-tab", icon: "external", label: tr("mermaid.openTab") }
-    ].forEach(function (item) {
+    ];
+    if (inPro) items.unshift({ action: "edit", icon: "edit", label: tr("mermaid.edit") });
+    items.forEach(function (item) {
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mermaid-btn";
@@ -547,24 +549,29 @@
     var stage = document.createElement("div");
     stage.className = "mermaid-stage";
     stage.innerHTML = svg;
-    w.appendChild(buildDiagramActions());
+    w.appendChild(buildDiagramActions(proEditor && proEditor.contains(w)));
     w.appendChild(stage);
   }
 
-  function renderDiagrams() {
+  function renderDiagrams(container) {
+    var target = container || preview;
+    var useLast = target === preview;
     var variant = diagramVariant();
     var jobs = [];
-    preview.querySelectorAll(".mermaid-wrap").forEach(function (w) {
+    target.querySelectorAll(".mermaid-wrap").forEach(function (w) {
+      if (w._code === undefined && w.hasAttribute("data-mermaid-code")) {
+        w._code = w.getAttribute("data-mermaid-code") || "";
+      }
       var idx = w.getAttribute("data-mermaid");
       var key = variant + "\u0000" + w._code;
       w.classList.remove("mermaid-error");
       if (mermaidCache.has(key)) {
         setDiagramSvg(w, mermaidCache.get(key));
-        lastDiagram[idx] = w._svg;
+        if (useLast) lastDiagram[idx] = w._svg;
         return;
       }
       // Keep the previous drawing visible (dimmed) while the new one renders: no flicker while typing
-      if (lastDiagram[idx]) setDiagramSvg(w, lastDiagram[idx]);
+      if (useLast && lastDiagram[idx]) setDiagramSvg(w, lastDiagram[idx]);
       else {
         w._svg = "";
         w.innerHTML = '<div class="mermaid-placeholder">' + escapeHtml(tr("mermaid.drawing")) + "</div>";
@@ -574,7 +581,7 @@
         if (!w.isConnected) return;
         w.classList.remove("loading");
         setDiagramSvg(w, svg);
-        lastDiagram[idx] = svg;
+        if (useLast) lastDiagram[idx] = svg;
       }, function (err) {
         if (w.isConnected) showDiagramError(w, err);
       }));
@@ -816,6 +823,51 @@
     }
     mlbViewport.addEventListener("pointerup", mlbEndPointer);
     mlbViewport.addEventListener("pointercancel", mlbEndPointer);
+  }
+
+  var medDialog = $("mermaid-editor");
+  var medInput = $("med-input");
+  var medTarget = null;
+
+  function openProMermaidEditor(w) {
+    if (!medDialog || !w) return;
+    medTarget = w;
+    medInput.value = w._code !== undefined ? w._code : (w.getAttribute("data-mermaid-code") || "");
+    if (!medDialog.open) medDialog.showModal();
+    medInput.focus();
+  }
+
+  if (medDialog) {
+    function applyMedEdit() {
+      if (!medTarget || !proEditor.contains(medTarget)) { medDialog.close(); return; }
+      var next = medInput.value.replace(/\r\n?/g, "\n");
+      if (!next.trim()) {
+        medTarget.remove();
+        medDialog.close();
+        syncProToMarkdown();
+        return;
+      }
+      medTarget._code = next;
+      medTarget.setAttribute("data-mermaid-code", next);
+      medDialog.close();
+      renderDiagrams(proEditor);
+      syncProToMarkdown();
+    }
+    $("med-save").addEventListener("click", applyMedEdit);
+    $("med-cancel").addEventListener("click", function () { medDialog.close(); });
+    $("med-close").addEventListener("click", function () { medDialog.close(); });
+    $("med-delete").addEventListener("click", function () {
+      if (medTarget && proEditor.contains(medTarget)) {
+        medTarget.remove();
+        syncProToMarkdown();
+      }
+      medDialog.close();
+    });
+    medDialog.addEventListener("click", function (e) { if (e.target === medDialog) medDialog.close(); });
+    medDialog.addEventListener("close", function () { medTarget = null; });
+    medInput.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); applyMedEdit(); }
+    });
   }
 
   preview.addEventListener("click", function (e) {
@@ -1834,7 +1886,10 @@
     var t = prefs.theme === "auto" ? (mqDark.matches ? "dark" : "light") : prefs.theme;
     var changed = root.getAttribute("data-theme") !== t;
     root.setAttribute("data-theme", t);
-    if (changed && preview.querySelector(".mermaid-wrap")) { lastDiagram = {}; renderDiagrams(); }
+    if (changed) {
+      if (preview.querySelector(".mermaid-wrap")) { lastDiagram = {}; renderDiagrams(preview); }
+      if (proEditor.querySelector(".mermaid-wrap")) { renderDiagrams(proEditor); }
+    }
     var icons = { auto: "monitor", light: "sun", dark: "moon" };
     $("theme-icon").setAttribute("href", "#i-" + icons[prefs.theme]);
     $("btn-theme").title = tr("theme.title", { name: tr("theme." + prefs.theme) });
@@ -2155,6 +2210,17 @@
       m.title = tr("tb.math");
     });
     renderMath(container);
+    container.querySelectorAll("pre > code.language-mermaid").forEach(function (code, i) {
+      var pre = code.parentNode;
+      var w = document.createElement("div");
+      w.className = "mermaid-wrap";
+      w.setAttribute("contenteditable", "false");
+      w.setAttribute("data-mermaid", String(i));
+      w.setAttribute("data-mermaid-code", code.textContent);
+      w._code = code.textContent;
+      pre.replaceWith(w);
+    });
+    renderDiagrams(container);
   }
 
   function refreshProEditor() {
@@ -2225,6 +2291,12 @@
     if (node.hasAttribute("data-math")) {
       var mathCode = node.getAttribute("data-math") || "";
       return node.classList.contains("math-block") ? "$$\n" + mathCode + "\n$$" : "$" + mathCode + "$";
+    }
+    if (node.classList.contains("mermaid-wrap")) {
+      var mmd = (node._code !== undefined ? node._code : (node.getAttribute("data-mermaid-code") || "")).replace(/\n$/, "");
+      var mTicks = (mmd.match(/`+/g) || []).reduce(function (n, s) { return Math.max(n, s.length); }, 2) + 1;
+      var mFence = new Array(mTicks + 1).join("`");
+      return mFence + "mermaid\n" + mmd + "\n" + mFence;
     }
     if (node.classList.contains("markdown-alert")) {
       var aType = (node.getAttribute("data-alert") || "note").toUpperCase();
@@ -4694,6 +4766,29 @@
   proEditor.addEventListener("change", syncProToMarkdown);
   document.addEventListener("paste", pasteIntoPro);
   proEditor.addEventListener("click", function (e) {
+    var mmdBtn = e.target.closest ? e.target.closest(".mermaid-btn") : null;
+    if (mmdBtn && proEditor.contains(mmdBtn)) {
+      var mmdWrap = mmdBtn.closest(".mermaid-wrap");
+      if (!mmdWrap) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var mmdAct = mmdBtn.getAttribute("data-mermaid-action");
+      if (mmdAct === "edit") openProMermaidEditor(mmdWrap);
+      else if (mmdAct === "zoom" && !mmdWrap.classList.contains("loading") && !mmdWrap.classList.contains("mermaid-error")) {
+        openDiagramLightbox(mmdWrap);
+      } else if (mmdAct === "open-tab" && !mmdWrap.classList.contains("loading") && !mmdWrap.classList.contains("mermaid-error")) {
+        openDiagramInNewTab(mmdWrap.querySelector(".mermaid-stage svg"));
+      }
+      return;
+    }
+    var mmdWrapClick = e.target.closest ? e.target.closest(".mermaid-wrap") : null;
+    if (mmdWrapClick && proEditor.contains(mmdWrapClick)) {
+      if (e.target.closest("a")) return;
+      e.preventDefault();
+      if (mmdWrapClick.classList.contains("mermaid-error")) openProMermaidEditor(mmdWrapClick);
+      else if (!mmdWrapClick.classList.contains("loading") && e.target.closest(".mermaid-stage")) openDiagramLightbox(mmdWrapClick);
+      return;
+    }
     var alertTitle = e.target.closest(".markdown-alert-title");
     if (alertTitle && proEditor.contains(alertTitle)) {
       e.preventDefault();
@@ -5142,7 +5237,7 @@
 
   // Global shortcuts
   document.addEventListener("keydown", function (e) {
-    if (mlbDialog && mlbDialog.open) return;
+    if ((mlbDialog && mlbDialog.open) || (medDialog && medDialog.open)) return;
     var mod = e.ctrlKey || e.metaKey;
     var k = e.key.toLowerCase();
     if (mod && !e.altKey && !e.shiftKey && k === "s") {

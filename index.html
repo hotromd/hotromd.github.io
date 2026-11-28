@@ -454,6 +454,22 @@
   </div>
 </dialog>
 
+<dialog id="mermaid-editor" class="dialog mermaid-editor-dlg" aria-labelledby="med-title">
+  <div class="dialog-head">
+    <h2 id="med-title" data-i18n="mermaid.editHeading">Edit Mermaid diagram</h2>
+    <button id="med-close" type="button" class="icon-btn" data-i18n-aria="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body">
+    <textarea id="med-input" class="med-input" rows="10" spellcheck="false" data-i18n-aria="mermaid.editHeading" aria-label="Edit Mermaid diagram"></textarea>
+    <div class="med-actions">
+      <button id="med-delete" type="button" class="btn btn-ghost med-danger" data-i18n="mermaid.delete">Delete diagram</button>
+      <span class="sb-spacer"></span>
+      <button id="med-cancel" type="button" class="btn" data-i18n="mermaid.cancel">Cancel</button>
+      <button id="med-save" type="button" class="btn btn-primary" data-i18n="mermaid.save">Apply</button>
+    </div>
+  </div>
+</dialog>
+
 <script src="i18n.js"></script>
 <script src="lib/marked.min.js"></script>
 <!-- Syntax highlight from CDN; the app still works (without colors) if it fails to load.
