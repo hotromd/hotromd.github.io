@@ -116,7 +116,7 @@
     "- [x] Drop `.md` files onto the window to open them\n" +
     "- [ ] Click this box in the preview to tick it\n\n" +
     "> [!TIP]\n" +
-    "> Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` for callout blocks, and `$E = mc^2$` for LaTeX math!\n\n" +
+    "> Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` for callout blocks, and `$E = mc^2$` ($E = mc^2$) for LaTeX math!\n\n" +
     "## Diagrams\n\n" +
     "```mermaid\nflowchart LR\n  A[Write Markdown] --> B[Preview]\n  B --> C{Share}\n  C --> D[Word / PDF / HTML]\n  C --> E[Copy with formatting]\n```\n\n" +
     "## Export\n\n" +
@@ -137,7 +137,7 @@
     "- [x] Kéo thả file `.md` vào cửa sổ để mở\n" +
     "- [ ] Nhấp vào ô này trong bản xem để đánh dấu xong\n\n" +
     "> [!TIP]\n" +
-    "> Dùng `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, hoặc `[!CAUTION]` để tạo khung lưu ý, và `$E = mc^2$` cho công thức toán học!\n\n" +
+    "> Dùng `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, hoặc `[!CAUTION]` để tạo khung lưu ý, và `$E = mc^2$` ($E = mc^2$) cho công thức toán học!\n\n" +
     "## Sơ đồ\n\n" +
     "```mermaid\nflowchart LR\n  A[Viết Markdown] --> B[Xem trước]\n  B --> C{Chia sẻ}\n  C --> D[Word / PDF / HTML]\n  C --> E[Sao chép có định dạng]\n```\n\n" +
     "## Xuất file\n\n" +

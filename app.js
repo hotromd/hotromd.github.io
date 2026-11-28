@@ -276,6 +276,8 @@
   // ---------- markdown rendering ----------
   if (window.marked && typeof marked.use === "function") {
     marked.use({
+      gfm: MD_OPTS.gfm,
+      breaks: MD_OPTS.breaks,
       extensions: [
         {
           name: "mathBlock",
@@ -299,7 +301,7 @@
           start: function (src) { return src.indexOf("$"); },
           tokenizer: function (src) {
             var m = src.match(/^\$\$([^\s$](?:[^$]*[^\s$])?)\$\$/) ||
-                    src.match(/^\$([^\s$\\](?:\\.|[^$\n\\])*?(?:[^\s$\\]|\\.)|[^\s$\\])\$(?!\d)/);
+                    src.match(/^\$((?:\\.|[^\s$\\])(?:\\.|[^$\n\\])*?(?:\\.|[^\s$\\])|(?:\\.|[^\s$\\]))\$(?!\d)/);
             if (m) {
               return { type: "mathInline", raw: m[0], text: m[1].trim(), display: m[0].slice(0, 2) === "$$" };
             }
@@ -916,8 +918,9 @@
     hideBlockBtn(); // block references become stale after re-render
     clearSearchHighlight();
     var src = editor.value || "";
-    var tokens = src.trim() ? marked.lexer(src, MD_OPTS) : [];
-    preview.innerHTML = tokens.length ? marked.parser(tokens, MD_OPTS) : "";
+    var opts = marked.defaults || MD_OPTS;
+    var tokens = src.trim() ? marked.lexer(src, opts) : [];
+    preview.innerHTML = tokens.length ? marked.parser(tokens, opts) : "";
     mapBlocks(src, tokens);
     addHeadingIds(preview);
     enhanceAlerts(preview);
@@ -3442,7 +3445,10 @@
     var hasDiagrams = !!preview.querySelector(".mermaid-wrap");
     // Print is always light; redraw diagrams in light colors before opening the dialog
     if (dark) root.setAttribute("data-theme", "light");
-    var ready = hasDiagrams ? renderDiagrams() : Promise.resolve();
+    var ready = Promise.all([
+      hasDiagrams ? renderDiagrams() : Promise.resolve(),
+      renderMath(preview)
+    ]);
     ready.catch(function () {}).then(function () {
       // Browser uses document.title as the default PDF file name
       var old = document.title;
