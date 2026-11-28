@@ -296,7 +296,7 @@ button { font: inherit; color: inherit; }
   text-align: left; font-size: 13px; font-weight: 600; color: var(--text);
 }
 .folder-toggle .chev { width: 14px; height: 14px; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
-.folder.collapsed .folder-toggle .chev { transform: none; }
+.folder.collapsed > .folder-head .folder-toggle .chev { transform: none; }
 .fi { width: 16px; height: 16px; color: #bf8700; }
 [data-theme="dark"] .fi { color: #d29922; }
 .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -319,13 +319,14 @@ button { font: inherit; color: inherit; }
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .folder-docs { list-style: none; margin: 0 0 4px 15px; padding: 0 0 0 6px; border-left: 1px solid var(--border-soft); }
-.folder.collapsed .folder-docs { display: none; }
+.folder.collapsed > .folder-docs { display: none; }
+.folder-docs .folder { margin-top: 2px; }
 .folder-empty { padding: 6px 10px; font-size: 12px; font-style: italic; color: var(--muted); }
 .root-label {
   list-style: none; padding: 12px 10px 4px;
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
 }
-.doc-list li.doc.dragging { opacity: .4; }
+.doc-list li.doc.dragging, .doc-list li.folder.dragging > .folder-head { opacity: .4; }
 .folder.drop-over > .folder-head { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
 .folder.drop-over > .folder-docs { border-left-color: var(--accent); }
 .doc-list.drop-over { outline: 2px dashed var(--accent); outline-offset: -4px; border-radius: 8px; background: var(--accent-soft); }

@@ -7,6 +7,7 @@
   var KEY_FOLDERS = "md.local:folders";
   var KEY_TRASH = "md.local:trash";
   var DOC_MIME = "text/x-md-doc";
+  var FOLDER_MIME = "text/x-md-folder";
   var KEY_MODE = "md.local:mode"; // legacy, migrated into prefs
   var KEY_OLD = "md.local:doc";   // single-document storage from the first version
   var MD_OPTS = { gfm: true, breaks: false };
@@ -33,7 +34,7 @@
   function appName() { return tr("app.name"); }
 
   var docs = [];
-  var folders = [];   // { id, name, collapsed, created }
+  var folders = [];   // { id, name, parentId, collapsed, created }
   var trash = [];     // recently deleted docs
   var trashCollapsed = true;
   var current = null;
@@ -98,10 +99,89 @@
     return id ? folders.find(function (f) { return f.id === id; }) || null : null;
   }
   function folderOf(doc) { return findFolder(doc.folderId); }
-  function sortedFolders() {
-    return folders.slice().sort(function (a, b) {
+  function normalizeFolders() {
+    var byId = Object.create(null);
+    folders.forEach(function (f) {
+      if (!f || !f.id) return;
+      f.parentId = (typeof f.parentId === "string" && f.parentId) ? f.parentId : null;
+      byId[f.id] = f;
+    });
+    // Remove dangling parentIds and break any parent cycles
+    folders.forEach(function (f) {
+      if (!f.parentId || !byId[f.parentId] || f.parentId === f.id) {
+        f.parentId = null;
+        return;
+      }
+      var seen = Object.create(null);
+      seen[f.id] = true;
+      var cur = f.parentId;
+      while (cur) {
+        if (seen[cur] || !byId[cur]) { f.parentId = null; break; }
+        seen[cur] = true;
+        cur = byId[cur].parentId;
+      }
+    });
+  }
+  function childFoldersOf(parentId) {
+    var pid = parentId || null;
+    return folders.filter(function (f) { return (f.parentId || null) === pid; }).sort(function (a, b) {
       return a.name.localeCompare(b.name, "vi", { numeric: true, sensitivity: "base" });
     });
+  }
+  function isDescendantFolder(folderId, ancestorId) {
+    if (!folderId || !ancestorId) return false;
+    if (folderId === ancestorId) return true;
+    var seen = Object.create(null);
+    var cur = findFolder(folderId);
+    while (cur && cur.parentId && !seen[cur.id]) {
+      seen[cur.id] = true;
+      if (cur.parentId === ancestorId) return true;
+      cur = findFolder(cur.parentId);
+    }
+    return false;
+  }
+  function folderPathNames(folder) {
+    var names = [], seen = Object.create(null), cur = folder;
+    while (cur && !seen[cur.id]) {
+      seen[cur.id] = true;
+      names.unshift(cur.name);
+      cur = cur.parentId ? findFolder(cur.parentId) : null;
+    }
+    return names;
+  }
+  function folderPathLabel(folder) {
+    return folder ? folderPathNames(folder).join(" / ") : "";
+  }
+  function flattenFolderTree() {
+    var out = [];
+    function walk(parentId, depth) {
+      childFoldersOf(parentId).forEach(function (f) {
+        out.push({ folder: f, depth: depth });
+        walk(f.id, depth + 1);
+      });
+    }
+    walk(null, 0);
+    return out;
+  }
+  function expandAncestors(folderId) {
+    var seen = Object.create(null);
+    var cur = findFolder(folderId);
+    while (cur && !seen[cur.id]) {
+      seen[cur.id] = true;
+      cur.collapsed = false;
+      cur = cur.parentId ? findFolder(cur.parentId) : null;
+    }
+  }
+  function countDocsInSubtree(folderId, allDocs) {
+    var count = 0;
+    allDocs.forEach(function (d) { if (d.folderId === folderId) count++; });
+    childFoldersOf(folderId).forEach(function (child) {
+      count += countDocsInSubtree(child.id, allDocs);
+    });
+    return count;
+  }
+  function sortedFolders() {
+    return flattenFolderTree().map(function (it) { return it.folder; });
   }
 
   function autoTitle(content) {
@@ -135,6 +215,7 @@
   function load() {
     try { folders = JSON.parse(localStorage.getItem(KEY_FOLDERS) || "[]"); } catch (e) { folders = []; }
     if (!Array.isArray(folders)) folders = [];
+    normalizeFolders();
     try { trash = JSON.parse(localStorage.getItem(KEY_TRASH) || "[]"); } catch (e) { trash = []; }
     if (!Array.isArray(trash)) trash = [];
     try { docs = JSON.parse(localStorage.getItem(KEY_DOCS) || "null"); } catch (e) { docs = null; }
@@ -768,13 +849,11 @@
     docList.innerHTML = "";
     docList.dataset.drop = ""; // empty list area = move out of folders
 
-    sortedFolders().forEach(function (f) {
-      var nameHit = !!q && fold(f.name).indexOf(q) >= 0;
-      var total = all.filter(function (d) { return d.folderId === f.id; });
-      var inF = total.filter(function (d) { return nameHit || docMatches(d, q); });
-      if (q && !nameHit && !inF.length) return;
-      shown += inF.length;
-      docList.appendChild(renderFolder(f, inF, total.length, q));
+    childFoldersOf(null).forEach(function (f) {
+      var res = buildFolderTreeNode(f, all, q, false);
+      if (!res) return;
+      shown += res.shown;
+      docList.appendChild(res.el);
     });
 
     var rootDocs = all.filter(function (d) { return !folderOf(d) && docMatches(d, q); });
@@ -873,7 +952,28 @@
     return li;
   }
 
-  function renderFolder(folder, items, total, q) {
+  function buildFolderTreeNode(folder, allDocs, q, ancestorMatched) {
+    var nameHit = ancestorMatched || (!!q && fold(folder.name).indexOf(q) >= 0);
+    var childNodes = [];
+    var childShown = 0;
+    childFoldersOf(folder.id).forEach(function (sub) {
+      var subRes = buildFolderTreeNode(sub, allDocs, q, nameHit);
+      if (subRes) {
+        childNodes.push(subRes.el);
+        childShown += subRes.shown;
+      }
+    });
+    var directDocs = allDocs.filter(function (d) { return d.folderId === folder.id; });
+    var matchedDocs = directDocs.filter(function (d) { return nameHit || docMatches(d, q); });
+    if (q && !nameHit && !matchedDocs.length && !childNodes.length) return null;
+    var totalInSubtree = countDocsInSubtree(folder.id, allDocs);
+    return {
+      el: renderFolder(folder, matchedDocs, childNodes, totalInSubtree, q),
+      shown: matchedDocs.length + childShown
+    };
+  }
+
+  function renderFolder(folder, items, childFolderEls, total, q) {
     var collapsed = folder.collapsed && !q;
     var li = document.createElement("li");
     li.className = "folder" + (collapsed ? " collapsed" : "");
@@ -901,11 +1001,24 @@
       head.appendChild(input);
       setTimeout(function () { if (document.body.contains(input)) { input.focus(); input.select(); } }, 0);
     } else {
+      head.draggable = true;
+      head.addEventListener("dragstart", function (e) {
+        e.stopPropagation();
+        draggingFolder = folder;
+        draggingDoc = null;
+        e.dataTransfer.setData(FOLDER_MIME, folder.id);
+        e.dataTransfer.effectAllowed = "move";
+        li.classList.add("dragging");
+        docList.classList.add("drag-active");
+        closeMenus();
+      });
+      head.addEventListener("dragend", endDocDrag);
+
       var toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "folder-toggle";
       toggle.setAttribute("aria-expanded", String(!collapsed));
-      toggle.title = tr("folder.dblRename", { name: folder.name });
+      toggle.title = tr("folder.dblRename", { name: folderPathLabel(folder) });
       var chev = icon("chevron-right");
       chev.classList.add("chev");
       var fic = icon("folder");
@@ -934,6 +1047,9 @@
       actions.appendChild(iconButton("plus", tr("folder.newDoc"), "", function () {
         create("", "", false, folder.id);
       }));
+      actions.appendChild(iconButton("folder-plus", tr("folder.newSubfolder"), "", function () {
+        createFolder(true, folder.id);
+      }));
       actions.appendChild(iconButton("edit", tr("folder.rename"), "", function () { startRename(folder); }));
       actions.appendChild(iconButton("trash", tr("folder.delete"), "del", function () { removeFolder(folder); }));
       head.appendChild(actions);
@@ -942,12 +1058,13 @@
 
     var ul = document.createElement("ul");
     ul.className = "folder-docs";
-    if (!items.length) {
+    if (!items.length && !childFolderEls.length) {
       var empty = document.createElement("li");
       empty.className = "folder-empty";
       empty.textContent = tr("folder.empty");
       ul.appendChild(empty);
     }
+    childFolderEls.forEach(function (subEl) { ul.appendChild(subEl); });
     items.forEach(function (d) { ul.appendChild(renderDocItem(d)); });
     li.appendChild(ul);
     return li;
@@ -1021,9 +1138,11 @@
     }, true);
   }
 
-  function createFolder(rename) {
-    var f = { id: uid(), name: tr("folder.new"), collapsed: false, created: Date.now() };
+  function createFolder(rename, parentId) {
+    var parent = findFolder(parentId);
+    var f = { id: uid(), name: tr("folder.new"), parentId: parent ? parent.id : null, collapsed: false, created: Date.now() };
     folders.push(f);
+    if (parent) expandAncestors(parent.id);
     persist();
     if (searchInput.value) searchInput.value = "";
     if (!sidebarVisible()) setSidebar(true);
@@ -1046,19 +1165,26 @@
   }
 
   function removeFolder(f) {
-    var ids = docs.filter(function (d) { return d.folderId === f.id; }).map(function (d) { return d.id; });
+    var parentId = f.parentId || null;
+    var docIds = docs.filter(function (d) { return d.folderId === f.id; }).map(function (d) { return d.id; });
+    var subIds = folders.filter(function (sub) { return (sub.parentId || null) === f.id; }).map(function (sub) { return sub.id; });
     folders = folders.filter(function (x) { return x !== f; });
-    docs.forEach(function (d) { if (d.folderId === f.id) d.folderId = null; });
+    docs.forEach(function (d) { if (d.folderId === f.id) d.folderId = parentId; });
+    folders.forEach(function (sub) { if (subIds.indexOf(sub.id) >= 0) sub.parentId = parentId; });
     persist();
     renderList();
     renderTitle();
-    toast(ids.length ? tr("folder.deletedKept", { name: f.name, n: ids.length }) : tr("folder.deleted", { name: f.name }), {
+    var movedCount = docIds.length + subIds.length;
+    toast(movedCount ? tr("folder.deletedKept", { name: f.name, n: movedCount }) : tr("folder.deleted", { name: f.name }), {
       timeout: 7000,
       action: {
         label: tr("undo"),
         fn: function () {
           if (folders.indexOf(f) < 0) folders.push(f);
-          docs.forEach(function (d) { if (ids.indexOf(d.id) >= 0 && !d.folderId) d.folderId = f.id; });
+          if (f.parentId && !findFolder(f.parentId)) f.parentId = null;
+          docs.forEach(function (d) { if (docIds.indexOf(d.id) >= 0 && (d.folderId || null) === parentId) d.folderId = f.id; });
+          folders.forEach(function (sub) { if (subIds.indexOf(sub.id) >= 0 && (sub.parentId || null) === parentId) sub.parentId = f.id; });
+          normalizeFolders();
           persist();
           renderList();
           renderTitle();
@@ -1072,11 +1198,26 @@
     if ((doc.folderId || null) === folderId) return;
     var f = findFolder(folderId);
     doc.folderId = f ? f.id : null;
-    if (f) f.collapsed = false;
+    if (f) expandAncestors(f.id);
     persist();
     renderList();
     if (doc === current) renderTitle();
-    toast(f ? tr("moved.in", { title: getTitle(doc), folder: f.name }) : tr("moved.out", { title: getTitle(doc) }));
+    toast(f ? tr("moved.in", { title: getTitle(doc), folder: folderPathLabel(f) }) : tr("moved.out", { title: getTitle(doc) }));
+  }
+
+  function moveFolder(folder, targetParentId) {
+    targetParentId = targetParentId || null;
+    if ((folder.parentId || null) === targetParentId) return;
+    if (targetParentId && isDescendantFolder(targetParentId, folder.id)) return;
+    var target = findFolder(targetParentId);
+    folder.parentId = target ? target.id : null;
+    if (target) expandAncestors(target.id);
+    persist();
+    renderList();
+    renderTitle();
+    toast(target
+      ? tr("folder.movedIn", { name: folder.name, target: folderPathLabel(target) })
+      : tr("folder.movedOut", { name: folder.name }));
   }
 
   // Floating "move to folder" menu, anchored to a button
@@ -1095,11 +1236,13 @@
     head.textContent = tr("move.heading");
     menu.appendChild(head);
 
-    function add(label, iconName, checked, fn) {
+    function add(label, iconName, checked, fn, depth, titleTip) {
       var b = document.createElement("button");
       b.type = "button";
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(!!checked));
+      if (depth > 0) b.style.paddingLeft = (10 + Math.min(depth, 6) * 14) + "px";
+      if (titleTip) b.title = titleTip;
       var l = document.createElement("span");
       l.className = "mi-label";
       l.appendChild(icon(iconName));
@@ -1116,18 +1259,19 @@
       menu.appendChild(b);
     }
 
-    sortedFolders().forEach(function (f) {
-      add(f.name, "folder", doc.folderId === f.id, function () { moveDoc(doc, f.id); });
+    flattenFolderTree().forEach(function (it) {
+      var f = it.folder;
+      add(f.name, "folder", doc.folderId === f.id, function () { moveDoc(doc, f.id); }, it.depth, folderPathLabel(f));
     });
-    add(tr("noFolder"), "file", !folderOf(doc), function () { moveDoc(doc, null); });
+    add(tr("noFolder"), "file", !folderOf(doc), function () { moveDoc(doc, null); }, 0);
     var sep = document.createElement("div");
     sep.className = "menu-sep";
     menu.appendChild(sep);
     add(tr("move.newFolder"), "folder-plus", false, function () {
-      var f = createFolder(false);
+      var f = createFolder(false, doc.folderId || null);
       moveDoc(doc, f.id);
       startRename(f);
-    });
+    }, 0);
 
     menu.addEventListener("click", function (e) { e.stopPropagation(); });
     menu.addEventListener("keydown", function (e) { menuKeys(e, menu, anchor); });
@@ -1145,12 +1289,17 @@
     if (first) first.focus();
   }
 
-  // ---------- drag documents into folders ----------
-  var draggingDoc = null, dropTarget = null, expandTimer = null;
+  // ---------- drag documents & folders into folders ----------
+  var draggingDoc = null, draggingFolder = null, dropTarget = null, expandTimer = null;
 
   function isDocDrag(e) {
     return !!draggingDoc && !!e.dataTransfer &&
       Array.prototype.indexOf.call(e.dataTransfer.types || [], DOC_MIME) >= 0;
+  }
+
+  function isFolderDrag(e) {
+    return !!draggingFolder && !!e.dataTransfer &&
+      Array.prototype.indexOf.call(e.dataTransfer.types || [], FOLDER_MIME) >= 0;
   }
 
   function setDropTarget(el) {
@@ -1171,10 +1320,10 @@
 
   function endDocDrag() {
     draggingDoc = null;
+    draggingFolder = null;
     setDropTarget(null);
     docList.classList.remove("drag-active");
-    var d = docList.querySelector(".dragging");
-    if (d) d.classList.remove("dragging");
+    docList.querySelectorAll(".dragging").forEach(function (d) { d.classList.remove("dragging"); });
   }
 
   docList.addEventListener("dragover", function (e) {
@@ -1184,6 +1333,15 @@
       e.dataTransfer.dropEffect = "move";
       // Only highlight the root area when the doc is currently inside a folder
       setDropTarget(el === docList && !folderOf(draggingDoc) ? null : el);
+    } else if (isFolderDrag(e)) {
+      var targetId = el ? (el.dataset.drop || null) : null;
+      if (targetId && isDescendantFolder(targetId, draggingFolder.id)) {
+        setDropTarget(null);
+        return;
+      }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setDropTarget(el === docList && !draggingFolder.parentId ? null : el);
     } else if (hasFiles(e)) {
       // Files dropped on a folder open inside that folder
       setDropTarget(el && el.classList.contains("folder") ? el : null);
@@ -1193,16 +1351,22 @@
     if (!e.relatedTarget || !docList.contains(e.relatedTarget)) setDropTarget(null);
   });
   docList.addEventListener("drop", function (e) {
-    if (!isDocDrag(e)) return; // files are handled by the window drop handler
+    if (!isDocDrag(e) && !isFolderDrag(e)) return; // files are handled by the window drop handler
     e.preventDefault();
     e.stopPropagation();
     var el = e.target.closest ? e.target.closest("[data-drop]") : null;
     var doc = draggingDoc;
+    var folder = draggingFolder;
     var collapsedChanged = el && el.classList.contains("folder");
     endDocDrag();
     if (doc && el) {
       if ((doc.folderId || null) === (el.dataset.drop || null)) { if (collapsedChanged) persist(true); renderList(); }
       else moveDoc(doc, el.dataset.drop || null);
+    } else if (folder && el) {
+      var targetId = el.dataset.drop || null;
+      if (targetId && isDescendantFolder(targetId, folder.id)) return;
+      if ((folder.parentId || null) === targetId) { if (collapsedChanged) persist(true); renderList(); }
+      else moveFolder(folder, targetId);
     }
   });
 
@@ -1213,7 +1377,8 @@
     document.title = getTitle(current) + " - " + appName();
     var f = folderOf(current);
     var chip = $("doc-folder");
-    $("doc-folder-name").textContent = f ? f.name : tr("noFolder");
+    $("doc-folder-name").textContent = f ? folderPathLabel(f) : tr("noFolder");
+    chip.title = f ? folderPathLabel(f) + " — " + tr("folderChip.title") : tr("folderChip.title");
     chip.classList.toggle("is-root", !f);
   }
 
@@ -1251,7 +1416,7 @@
     var f = findFolder(folderId);
     var doc = newDoc(content, f ? f.id : null);
     if (title) { doc.title = title; doc.titleAuto = false; }
-    if (f) f.collapsed = false;
+    if (f) expandAncestors(f.id);
     docs.push(doc);
     if (silent) return doc;
     persist();
@@ -1780,6 +1945,9 @@
       return "> [!" + aType + "]\n" + aLines;
     }
     if (tag !== "table" && (node.hasAttribute("style") || node.hasAttribute("align"))) {
+      if (tag === "div" && node.querySelector("table")) {
+        return Array.prototype.map.call(node.childNodes, proBlock).filter(Boolean).join("\n\n");
+      }
       return sanitizePastedHtml(stripProUiAttrs(node).outerHTML);
     }
     if (/^h[1-6]$/.test(tag)) {
@@ -1839,27 +2007,108 @@
     return (a === "left" || a === "center" || a === "right") ? a : "";
   }
 
-  function hasComplexTableHtml(table) {
-    if (table.hasAttribute("style") || table.hasAttribute("align") || table.hasAttribute("bgcolor")) return true;
-    if (table.querySelector("[colspan], [rowspan], [bgcolor]")) return true;
-    var styled = table.querySelectorAll("[style]");
-    for (var i = 0; i < styled.length; i++) {
-      var st = styled[i].getAttribute("style") || "";
-      var rest = st.replace(/text-align\s*:\s*(?:left|center|right|justify)\s*;?/gi, "").trim();
-      if (rest) return true;
+  function hasMergedTableCells(table) {
+    var cells = table.querySelectorAll("td, th");
+    for (var i = 0; i < cells.length; i++) {
+      if ((cells[i].colSpan || 1) > 1 || (cells[i].rowSpan || 1) > 1) return true;
     }
     return false;
   }
 
+  function proTableCellInline(node) {
+    if (node.nodeType === 3) return escapeMarkdownText(node.nodeValue);
+    if (node.nodeType !== 1) return "";
+    var tag = node.tagName.toLowerCase();
+    if (node.hasAttribute("data-math")) {
+      var mCode = node.getAttribute("data-math") || "";
+      return "$" + mCode + "$";
+    }
+    if (tag === "br") return "<br>";
+    if (tag === "input") return "";
+    if (tag === "code") {
+      var ticks = (node.textContent.match(/`+/g) || []).reduce(function (n, s) { return Math.max(n, s.length); }, 0) + 1;
+      var fence = new Array(ticks + 1).join("`");
+      return fence + node.textContent + fence;
+    }
+    var content = Array.prototype.map.call(node.childNodes, proTableCellInline).join("");
+    if (tag === "b" || tag === "strong") return content.trim() ? "**" + content + "**" : content;
+    if (tag === "i" || tag === "em") return content.trim() ? "*" + content + "*" : content;
+    if (tag === "s" || tag === "strike" || tag === "del") return content.trim() ? "~~" + content + "~~" : content;
+    if (tag === "a" && node.getAttribute("href")) {
+      return "[" + content + "](" + markdownUrl(node.getAttribute("href")) + ")";
+    }
+    if (tag === "img" && node.getAttribute("src")) {
+      return "![" + escapeMarkdownText(node.getAttribute("alt") || "") + "](" + markdownUrl(node.getAttribute("src")) + ")";
+    }
+    if (tag === "p" || tag === "div" || tag === "li") {
+      return content.trim() ? content.trim() + "<br>" : "";
+    }
+    return content;
+  }
+
+  function normalizePastedTables(html) {
+    if (!html || html.toLowerCase().indexOf("<table") < 0) return html;
+    var wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    wrap.querySelectorAll("table").forEach(function (table) {
+      // Only keep HTML table if cells are merged (colspan > 1 or rowspan > 1),
+      // which standard GFM Markdown pipe tables cannot represent.
+      if (hasMergedTableCells(table)) return;
+      ["style", "align", "bgcolor", "width", "height", "border", "cellpadding", "cellspacing"].forEach(function (a) {
+        table.removeAttribute(a);
+      });
+      table.querySelectorAll("colgroup, col").forEach(function (n) { n.remove(); });
+      table.querySelectorAll("thead, tbody, tfoot, tr").forEach(function (el) {
+        ["style", "align", "bgcolor", "width", "height"].forEach(function (a) { el.removeAttribute(a); });
+      });
+      table.querySelectorAll("td, th").forEach(function (cell) {
+        var align = getCellAlign(cell);
+        ["style", "align", "bgcolor", "width", "height", "colspan", "rowspan"].forEach(function (a) {
+          cell.removeAttribute(a);
+        });
+        if (align) {
+          cell.setAttribute("align", align);
+          cell.style.textAlign = align;
+        }
+        // Unwrap presentation-only <span style=...> / <font> inside cells so Markdown stays clean
+        cell.querySelectorAll("span, font").forEach(function (el) {
+          if (el.hasAttribute("data-math")) return;
+          var parent = el.parentNode;
+          if (!parent) return;
+          while (el.firstChild) parent.insertBefore(el.firstChild, el);
+          el.remove();
+        });
+        cell.querySelectorAll("[style]").forEach(function (el) {
+          if (el !== cell) el.removeAttribute("style");
+        });
+      });
+      ensureTableSections(table);
+      // Strip wrapper div styles around normalized tables so proBlock emits Markdown
+      var anc = table.parentElement;
+      while (anc && anc !== wrap) {
+        if (anc.tagName.toLowerCase() === "div") {
+          anc.removeAttribute("style");
+          anc.removeAttribute("align");
+        }
+        anc = anc.parentElement;
+      }
+    });
+    return wrap.innerHTML;
+  }
+
   function proTable(table) {
-    if (hasComplexTableHtml(table)) {
+    if (hasMergedTableCells(table)) {
       return sanitizePastedHtml(stripProUiAttrs(table).outerHTML);
     }
     var rawRows = Array.prototype.slice.call(table.rows);
     var rows = rawRows.map(function (row) {
       return Array.prototype.map.call(row.cells, function (cell) {
-        return Array.prototype.map.call(cell.childNodes, proInline).join("")
-          .replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
+        return Array.prototype.map.call(cell.childNodes, proTableCellInline).join("")
+          .replace(/(?:<br>\s*)+$/g, "")
+          .replace(/^(?:\s*<br>)+/g, "")
+          .replace(/\s*\n\s*/g, " ")
+          .replace(/\|/g, "\\|")
+          .trim();
       });
     }).filter(function (row) { return row.length; });
     if (!rows.length) return "";
@@ -2688,17 +2937,19 @@
   function pasteIntoPro(e) {
     if (app.dataset.mode !== "pro" || !e.clipboardData) return;
     var active = document.activeElement;
-    if (e.target !== proEditor && e.target !== tabs.pro &&
-        active !== proEditor && active !== tabs.pro) return;
+    var inPro = e.target === proEditor || e.target === tabs.pro ||
+      active === proEditor || active === tabs.pro ||
+      (e.target && e.target.nodeType === 1 && proEditor.contains(e.target));
+    if (!inPro) return;
     var html = e.clipboardData.getData("text/html");
-    var richHtml = html ? sanitizePastedHtml(html) : "";
+    var richHtml = html ? normalizePastedTables(sanitizePastedHtml(html)) : "";
     var plain = e.clipboardData.getData("text/plain");
     var isTsv = !richHtml && plain.indexOf("\t") >= 0;
     if (!richHtml && !plain) return;
     e.preventDefault();
     restoreProSelection();
     if (richHtml) insertProHtml(richHtml);
-    else if (isTsv) insertProHtml(plainPasteContent(plain));
+    else if (isTsv) insertProHtml(normalizePastedTables(plainPasteContent(plain)));
     else {
       document.execCommand("insertText", false, plain);
       rememberProSelection();
@@ -2838,7 +3089,7 @@
     var used = Object.create(null);
     var entries = sortedDocs().map(function (d) {
       var f = folderOf(d);
-      var dir = f ? sanitizePathSegment(f.name, "folder") + "/" : "";
+      var dir = f ? folderPathNames(f).map(function (seg) { return sanitizePathSegment(seg, "folder"); }).join("/") + "/" : "";
       var base = sanitizePathSegment(getTitle(d), "document");
       var path = dir + base + ".md", n = 2;
       while (used[path.toLowerCase()]) {
@@ -3463,7 +3714,7 @@
         var fl = document.createElement("span");
         fl.className = "gs-folder";
         fl.appendChild(icon("folder"));
-        fl.appendChild(document.createTextNode(f.name));
+        fl.appendChild(document.createTextNode(folderPathLabel(f)));
         head.appendChild(fl);
       }
       if (g.total) {
@@ -3709,7 +3960,7 @@
     persist(true);
     var d = new Date();
     var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
-    var data = { app: "md.local", version: 2, exported: d.toISOString(), folders: folders, docs: docs };
+    var data = { app: "md.local", version: 3, exported: d.toISOString(), folders: folders, docs: docs };
     download(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), "md-helper-backup-" + stamp + ".json");
     toast(tr("backup.done", { n: docs.length }));
   }
@@ -3724,8 +3975,15 @@
     rawFolders.forEach(function (raw) {
       if (!raw || typeof raw.id !== "string" || !raw.id || typeof raw.name !== "string") return;
       if (findFolder(raw.id)) return;
-      folders.push({ id: raw.id, name: raw.name.slice(0, 80) || tr("folder.default"), collapsed: !!raw.collapsed, created: Number(raw.created) || Date.now() });
+      folders.push({
+        id: raw.id,
+        name: raw.name.slice(0, 80) || tr("folder.default"),
+        parentId: typeof raw.parentId === "string" && raw.parentId ? raw.parentId : null,
+        collapsed: !!raw.collapsed,
+        created: Number(raw.created) || Date.now()
+      });
     });
+    normalizeFolders();
     list.forEach(function (raw) {
       if (!raw || typeof raw.content !== "string") return;
       var doc = {

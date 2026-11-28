@@ -1,5 +1,5 @@
 /* MD Helper Service Worker - Offline-first caching */
-var CACHE_NAME = "md-helper-v2";
+var CACHE_NAME = "md-helper-v3";
 var CORE_ASSETS = [
   "./",
   "./index.html",
