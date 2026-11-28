@@ -414,8 +414,25 @@
       "pmb.openLink": "Open",
       "pmb.editLink": "Edit URL",
       "pmb.unlink": "Unlink",
-      "pmb.editImg": "Edit image",
-      "pmb.delImg": "Delete image"
+      "pmb.editImg": "Edit URL",
+      "pmb.cropImg": "Crop / Rotate",
+      "pmb.delImg": "Delete image",
+      "ie.heading": "Edit image",
+      "ie.rotLeft": "Rotate left 90°",
+      "ie.rotRight": "Rotate right 90°",
+      "ie.flipH": "Flip horizontal",
+      "ie.flipV": "Flip vertical",
+      "ie.ratio": "Crop aspect ratio",
+      "ie.free": "Free",
+      "ie.width": "Width (px)",
+      "ie.height": "Height (px)",
+      "ie.lockRatio": "Lock aspect ratio",
+      "ie.reset": "Reset",
+      "ie.hint": "Drag corners or edges to crop",
+      "ie.gifWarn": "Note: saving a GIF here converts it to a static image.",
+      "ie.corsBlocked": "This external image blocks browser editing (CORS). Copy & paste the image directly to edit it.",
+      "ie.saved": "Image updated ({w}×{h} · {size})",
+      "ie.fail": "Could not edit this image"
     },
 
     vi: {
@@ -686,8 +703,25 @@
       "pmb.openLink": "Mở",
       "pmb.editLink": "Sửa liên kết",
       "pmb.unlink": "Bỏ liên kết",
-      "pmb.editImg": "Sửa ảnh",
-      "pmb.delImg": "Xoá ảnh"
+      "pmb.editImg": "Sửa URL",
+      "pmb.cropImg": "Cắt / Xoay",
+      "pmb.delImg": "Xoá ảnh",
+      "ie.heading": "Chỉnh sửa ảnh",
+      "ie.rotLeft": "Xoay trái 90°",
+      "ie.rotRight": "Xoay phải 90°",
+      "ie.flipH": "Lật ngang",
+      "ie.flipV": "Lật dọc",
+      "ie.ratio": "Tỷ lệ cắt",
+      "ie.free": "Tự do",
+      "ie.width": "Chiều rộng (px)",
+      "ie.height": "Chiều cao (px)",
+      "ie.lockRatio": "Khoá tỷ lệ khung hình",
+      "ie.reset": "Đặt lại",
+      "ie.hint": "Kéo các góc hoặc cạnh để cắt ảnh",
+      "ie.gifWarn": "Lưu ý: lưu ảnh GIF tại đây sẽ chuyển thành ảnh tĩnh.",
+      "ie.corsBlocked": "Ảnh từ đường dẫn ngoài này bị chặn chỉnh sửa bởi CORS. Hãy sao chép và dán trực tiếp ảnh để chỉnh sửa.",
+      "ie.saved": "Đã cập nhật ảnh ({w}×{h} · {size})",
+      "ie.fail": "Không thể chỉnh sửa ảnh này"
     }
   };
 

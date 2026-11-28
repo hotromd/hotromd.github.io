@@ -2809,6 +2809,16 @@
       sep.className = "tb-sep";
       proMediaBar.appendChild(sep);
 
+      var btnImgCrop = document.createElement("button");
+      btnImgCrop.type = "button";
+      btnImgCrop.title = tr("pmb.cropImg");
+      btnImgCrop.appendChild(icon("crop"));
+      var cropLbl = document.createElement("span");
+      cropLbl.textContent = " " + tr("pmb.cropImg");
+      btnImgCrop.appendChild(cropLbl);
+      btnImgCrop.addEventListener("click", function () { openProImageEditor(el); });
+      proMediaBar.appendChild(btnImgCrop);
+
       var btnImgEdit = document.createElement("button");
       btnImgEdit.type = "button";
       btnImgEdit.textContent = tr("pmb.editImg");
@@ -3587,6 +3597,348 @@
     d.innerHTML = html;
     if (d.querySelector("table, pre, ul, ol, h1, h2, h3, h4, h5, h6, blockquote")) return false;
     return !d.textContent.trim();
+  }
+
+  // ---------- Pro Image Editor (Crop / Rotate / Flip / Resize) ----------
+  var ieDialog = $("img-editor");
+  var ieStage = $("ie-stage");
+  var ieCanvas = $("ie-canvas");
+  var ieCropBox = $("ie-crop-box");
+  var ieInfo = $("ie-info");
+  var ieNote = $("ie-note");
+  var ieW = $("ie-w");
+  var ieH = $("ie-h");
+  var ieLock = $("ie-lock");
+
+  var ieTargetImg = null;
+  var ieSrcImg = null;
+  var ieMat = [1, 0, 0, 1]; // D4 screen orientation matrix [a, b, c, d]
+  var ieTransCanvas = null;
+  var ieTransW = 1, ieTransH = 1;
+  var ieCrop = { x: 0, y: 0, w: 1, h: 1 };
+  var ieRatio = 0; // 0 = free, >0 = target w/h in pixels
+  var ieLocked = true;
+  var ieDragState = null;
+
+  function ieCropPixels() {
+    return {
+      sx: Math.round(ieCrop.x * ieTransW),
+      sy: Math.round(ieCrop.y * ieTransH),
+      sw: Math.max(1, Math.round(ieCrop.w * ieTransW)),
+      sh: Math.max(1, Math.round(ieCrop.h * ieTransH))
+    };
+  }
+
+  function ieUpdateInputsFromCrop() {
+    var p = ieCropPixels();
+    ieW.value = String(p.sw);
+    ieH.value = String(p.sh);
+    ieInfo.textContent = p.sw + " × " + p.sh + " px";
+  }
+
+  function ieRenderCropBox() {
+    ieCropBox.style.left = (ieCrop.x * 100) + "%";
+    ieCropBox.style.top = (ieCrop.y * 100) + "%";
+    ieCropBox.style.width = (ieCrop.w * 100) + "%";
+    ieCropBox.style.height = (ieCrop.h * 100) + "%";
+    var outW = Math.max(16, Math.min(4096, parseInt(ieW.value, 10) || ieCropPixels().sw));
+    var outH = Math.max(16, Math.min(4096, parseInt(ieH.value, 10) || ieCropPixels().sh));
+    ieInfo.textContent = outW + " × " + outH + " px";
+  }
+
+  function ieRebuildTransform() {
+    if (!ieSrcImg) return;
+    var swapped = ieMat[0] === 0;
+    ieTransW = Math.max(1, swapped ? ieSrcImg.naturalHeight : ieSrcImg.naturalWidth);
+    ieTransH = Math.max(1, swapped ? ieSrcImg.naturalWidth : ieSrcImg.naturalHeight);
+    if (!ieTransCanvas) ieTransCanvas = document.createElement("canvas");
+    ieTransCanvas.width = ieTransW;
+    ieTransCanvas.height = ieTransH;
+    var tctx = ieTransCanvas.getContext("2d");
+    tctx.setTransform(ieMat[0], ieMat[1], ieMat[2], ieMat[3], ieTransW / 2, ieTransH / 2);
+    tctx.drawImage(ieSrcImg, -ieSrcImg.naturalWidth / 2, -ieSrcImg.naturalHeight / 2);
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // Draw scaled preview into visible canvas fitting inside ieStage
+    var maxW = Math.max(180, (ieStage.clientWidth || 720) - 40);
+    var maxH = Math.max(180, (ieStage.clientHeight || 420) - 40);
+    var scale = Math.min(1, maxW / ieTransW, maxH / ieTransH);
+    var dispW = Math.max(1, Math.round(ieTransW * scale));
+    var dispH = Math.max(1, Math.round(ieTransH * scale));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    ieCanvas.width = Math.round(dispW * dpr);
+    ieCanvas.height = Math.round(dispH * dpr);
+    ieCanvas.style.width = dispW + "px";
+    ieCanvas.style.height = dispH + "px";
+    var ctx = ieCanvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(ieTransCanvas, 0, 0, ieCanvas.width, ieCanvas.height);
+
+    ieUpdateInputsFromCrop();
+    ieRenderCropBox();
+  }
+
+  function ieSetRatioButtons(ratio) {
+    ieRatio = ratio;
+    if (!ieDialog) return;
+    ieDialog.querySelectorAll("[data-ie-ratio]").forEach(function (btn) {
+      var v = parseFloat(btn.getAttribute("data-ie-ratio")) || 0;
+      btn.setAttribute("aria-pressed", String(Math.abs(v - ratio) < 0.001));
+    });
+  }
+
+  function ieApplyCenteredRatio(ratio) {
+    ieSetRatioButtons(ratio);
+    if (!ratio) return;
+    var normR = ratio * (ieTransH / ieTransW);
+    var w, h;
+    if (normR <= 1) { h = 1; w = normR; }
+    else { w = 1; h = 1 / normR; }
+    ieCrop = { x: (1 - w) / 2, y: (1 - h) / 2, w: w, h: h };
+    ieUpdateInputsFromCrop();
+    ieRenderCropBox();
+  }
+
+  function ieTransformOp(kind) {
+    var m = ieMat, c = ieCrop;
+    if (kind === "cw") {
+      ieMat = [-m[1], m[0], -m[3], m[2]];
+      ieCrop = { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w };
+    } else if (kind === "ccw") {
+      ieMat = [m[1], -m[0], m[3], -m[2]];
+      ieCrop = { x: c.y, y: 1 - (c.x + c.w), w: c.h, h: c.w };
+    } else if (kind === "fliph") {
+      ieMat = [-m[0], m[1], -m[2], m[3]];
+      ieCrop = { x: 1 - (c.x + c.w), y: c.y, w: c.w, h: c.h };
+    } else if (kind === "flipv") {
+      ieMat = [m[0], -m[1], m[2], -m[3]];
+      ieCrop = { x: c.x, y: 1 - (c.y + c.h), w: c.w, h: c.h };
+    }
+    if (ieRatio > 0 && (kind === "cw" || kind === "ccw")) ieSetRatioButtons(0);
+    ieRebuildTransform();
+  }
+
+  function openProImageEditor(imgEl) {
+    if (!ieDialog || !imgEl) return;
+    var src = imgEl.getAttribute("src") || "";
+    if (!src) return;
+    var probe = new Image();
+    if (!/^data:/i.test(src)) probe.crossOrigin = "anonymous";
+    probe.onload = function () {
+      // Verify canvas readback is permitted (CORS check)
+      try {
+        var tc = document.createElement("canvas");
+        tc.width = 1; tc.height = 1;
+        tc.getContext("2d").drawImage(probe, 0, 0, 1, 1);
+        tc.toDataURL();
+      } catch (e) {
+        toast(tr("ie.corsBlocked"), { type: "error", timeout: 5000 });
+        return;
+      }
+      ieTargetImg = imgEl;
+      ieSrcImg = probe;
+      ieMat = [1, 0, 0, 1];
+      ieCrop = { x: 0, y: 0, w: 1, h: 1 };
+      ieLocked = true;
+      ieLock.setAttribute("aria-pressed", "true");
+      ieSetRatioButtons(0);
+      var isGif = /^data:image\/gif/i.test(src) || /\.gif(?:\?|$)/i.test(src);
+      ieNote.textContent = tr(isGif ? "ie.gifWarn" : "ie.hint");
+      ieNote.classList.toggle("warn", isGif);
+      if (!ieDialog.open) ieDialog.showModal();
+      ieRebuildTransform();
+    };
+    probe.onerror = function () {
+      toast(tr(/^data:/i.test(src) ? "ie.fail" : "ie.corsBlocked"), { type: "error", timeout: 5000 });
+    };
+    probe.src = src;
+  }
+
+  if (ieDialog) {
+    $("ie-rot-l").addEventListener("click", function () { ieTransformOp("ccw"); });
+    $("ie-rot-r").addEventListener("click", function () { ieTransformOp("cw"); });
+    $("ie-flip-h").addEventListener("click", function () { ieTransformOp("fliph"); });
+    $("ie-flip-v").addEventListener("click", function () { ieTransformOp("flipv"); });
+    $("ie-reset").addEventListener("click", function () {
+      ieMat = [1, 0, 0, 1];
+      ieCrop = { x: 0, y: 0, w: 1, h: 1 };
+      ieSetRatioButtons(0);
+      ieRebuildTransform();
+    });
+    $("ie-close").addEventListener("click", function () { ieDialog.close(); });
+    $("ie-cancel").addEventListener("click", function () { ieDialog.close(); });
+    ieDialog.addEventListener("click", function (e) { if (e.target === ieDialog) ieDialog.close(); });
+    ieDialog.addEventListener("close", function () {
+      ieTargetImg = null;
+      ieSrcImg = null;
+      ieDragState = null;
+    });
+
+    ieDialog.querySelectorAll("[data-ie-ratio]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        ieApplyCenteredRatio(parseFloat(btn.getAttribute("data-ie-ratio")) || 0);
+      });
+    });
+
+    ieLock.addEventListener("click", function () {
+      ieLocked = !ieLocked;
+      ieLock.setAttribute("aria-pressed", String(ieLocked));
+    });
+
+    ieW.addEventListener("input", function () {
+      var v = parseInt(ieW.value, 10);
+      if (!v || v < 1) return;
+      if (ieLocked) {
+        var p = ieCropPixels();
+        ieH.value = String(Math.max(16, Math.min(4096, Math.round(v * (p.sh / p.sw)))));
+      }
+      ieRenderCropBox();
+    });
+
+    ieH.addEventListener("input", function () {
+      var v = parseInt(ieH.value, 10);
+      if (!v || v < 1) return;
+      if (ieLocked) {
+        var p = ieCropPixels();
+        ieW.value = String(Math.max(16, Math.min(4096, Math.round(v * (p.sw / p.sh)))));
+      }
+      ieRenderCropBox();
+    });
+
+    var ieOverlay = $("ie-crop-overlay");
+    ieOverlay.addEventListener("pointerdown", function (e) {
+      var target = e.target.closest ? e.target.closest("[data-ie-drag]") : null;
+      if (!target) return;
+      e.preventDefault();
+      ieOverlay.setPointerCapture(e.pointerId);
+      var rect = ieCanvas.getBoundingClientRect();
+      ieDragState = {
+        pointerId: e.pointerId,
+        mode: target.getAttribute("data-ie-drag"),
+        startX: e.clientX,
+        startY: e.clientY,
+        rect: rect,
+        orig: { x: ieCrop.x, y: ieCrop.y, w: ieCrop.w, h: ieCrop.h }
+      };
+    });
+
+    ieOverlay.addEventListener("pointermove", function (e) {
+      if (!ieDragState || e.pointerId !== ieDragState.pointerId) return;
+      var st = ieDragState;
+      var rw = Math.max(1, st.rect.width), rh = Math.max(1, st.rect.height);
+      var dx = (e.clientX - st.startX) / rw;
+      var dy = (e.clientY - st.startY) / rh;
+      var o = st.orig;
+      var minW = Math.min(0.5, 24 / rw);
+      var minH = Math.min(0.5, 24 / rh);
+
+      if (st.mode === "move") {
+        ieCrop.x = Math.max(0, Math.min(1 - o.w, o.x + dx));
+        ieCrop.y = Math.max(0, Math.min(1 - o.h, o.y + dy));
+      } else {
+        var l = o.x, t = o.y, r = o.x + o.w, b = o.y + o.h;
+        var hasW = st.mode.indexOf("w") >= 0, hasE = st.mode.indexOf("e") >= 0;
+        var hasN = st.mode.indexOf("n") >= 0, hasS = st.mode.indexOf("s") >= 0;
+        if (hasW) l = Math.max(0, Math.min(r - minW, o.x + dx));
+        if (hasE) r = Math.min(1, Math.max(l + minW, o.x + o.w + dx));
+        if (hasN) t = Math.max(0, Math.min(b - minH, o.y + dy));
+        if (hasS) b = Math.min(1, Math.max(t + minH, o.y + o.h + dy));
+
+        if (ieRatio > 0) {
+          var normR = ieRatio * (ieTransH / ieTransW);
+          var w = r - l, h = b - t;
+          if ((hasW || hasE) && !(hasN || hasS)) {
+            var cy = (t + b) / 2;
+            h = w / normR;
+            t = cy - h / 2; b = cy + h / 2;
+            if (t < 0) { b -= t; t = 0; }
+            if (b > 1) { t -= (b - 1); b = 1; }
+            if (t < 0) { t = 0; b = 1; h = 1; w = h * normR; if (hasW) l = r - w; else r = l + w; }
+          } else if ((hasN || hasS) && !(hasW || hasE)) {
+            var cx = (l + r) / 2;
+            w = h * normR;
+            l = cx - w / 2; r = cx + w / 2;
+            if (l < 0) { r -= l; l = 0; }
+            if (r > 1) { l -= (r - 1); r = 1; }
+            if (l < 0) { l = 0; r = 1; w = 1; h = w / normR; if (hasN) t = b - h; else b = t + h; }
+          } else {
+            // Corner drag: anchor opposite corner
+            if (Math.abs(dx) >= Math.abs(dy)) { h = w / normR; }
+            else { w = h * normR; }
+            if (hasW) l = r - w; else r = l + w;
+            if (hasN) t = b - h; else b = t + h;
+            if (l < 0) { l = 0; w = r; h = w / normR; if (hasN) t = b - h; else b = t + h; }
+            if (r > 1) { r = 1; w = 1 - l; h = w / normR; if (hasN) t = b - h; else b = t + h; }
+            if (t < 0) { t = 0; h = b; w = h * normR; if (hasW) l = r - w; else r = l + w; }
+            if (b > 1) { b = 1; h = 1 - t; w = h * normR; if (hasW) l = r - w; else r = l + w; }
+          }
+        }
+        ieCrop = {
+          x: Math.max(0, Math.min(1 - minW, l)),
+          y: Math.max(0, Math.min(1 - minH, t)),
+          w: Math.max(minW, Math.min(1, r - l)),
+          h: Math.max(minH, Math.min(1, b - t))
+        };
+      }
+      ieUpdateInputsFromCrop();
+      ieRenderCropBox();
+    });
+
+    function ieEndDrag(e) {
+      if (ieDragState && e.pointerId === ieDragState.pointerId) ieDragState = null;
+    }
+    ieOverlay.addEventListener("pointerup", ieEndDrag);
+    ieOverlay.addEventListener("pointercancel", ieEndDrag);
+
+    $("ie-apply").addEventListener("click", function () {
+      if (!ieTargetImg || !ieTransCanvas || !proEditor.contains(ieTargetImg)) { ieDialog.close(); return; }
+      var p = ieCropPixels();
+      var outW = Math.max(16, Math.min(4096, parseInt(ieW.value, 10) || p.sw));
+      var outH = Math.max(16, Math.min(4096, parseInt(ieH.value, 10) || p.sh));
+      var out = document.createElement("canvas");
+      out.width = outW;
+      out.height = outH;
+      var ctx = out.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(ieTransCanvas, p.sx, p.sy, p.sw, p.sh, 0, 0, outW, outH);
+
+      var maxBytes = storageMode === "idb" ? PASTE_IMG_IDB_MAX_BYTES : PASTE_IMG_LS_MAX_BYTES;
+      function encodeOut(q) {
+        var u = "";
+        try { u = out.toDataURL("image/webp", q); } catch (e) { u = ""; }
+        if (u.indexOf("data:image/webp;") !== 0) {
+          var j = document.createElement("canvas");
+          j.width = outW; j.height = outH;
+          var jctx = j.getContext("2d");
+          jctx.fillStyle = "#ffffff";
+          jctx.fillRect(0, 0, outW, outH);
+          jctx.drawImage(out, 0, 0);
+          u = j.toDataURL("image/jpeg", q);
+        }
+        return u;
+      }
+
+      var dataUrl = encodeOut(0.85);
+      var bytes = dataUrlBytes(dataUrl);
+      if (bytes > maxBytes) {
+        dataUrl = encodeOut(0.7);
+        bytes = dataUrlBytes(dataUrl);
+      }
+      if (bytes > maxBytes) {
+        toast(tr("pro.imgTooLarge", { size: formatBytes(bytes), max: formatBytes(maxBytes) }), { type: "error", timeout: 5000 });
+        return;
+      }
+
+      var imgRef = ieTargetImg;
+      imgRef.setAttribute("src", dataUrl);
+      imgRef.removeAttribute("height");
+      ieDialog.close();
+      syncProToMarkdown();
+      showProMediaBarFor(imgRef);
+      toast(tr("ie.saved", { w: outW, h: outH, size: formatBytes(bytes) }));
+    });
   }
 
   function pasteIntoPro(e) {
@@ -5559,7 +5911,7 @@
 
   // Global shortcuts
   document.addEventListener("keydown", function (e) {
-    if ((mlbDialog && mlbDialog.open) || (medDialog && medDialog.open)) return;
+    if ((mlbDialog && mlbDialog.open) || (medDialog && medDialog.open) || (ieDialog && ieDialog.open)) return;
     var mod = e.ctrlKey || e.metaKey;
     var k = e.key.toLowerCase();
     if (mod && !e.altKey && !e.shiftKey && k === "s") {
