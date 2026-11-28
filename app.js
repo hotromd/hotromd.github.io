@@ -507,6 +507,7 @@
   function showDiagramError(w, err) {
     w.classList.remove("loading");
     w.classList.add("mermaid-error");
+    w._svg = "";
     w.innerHTML = "";
     var msg = document.createElement("div");
     msg.className = "mermaid-error-msg";
@@ -517,6 +518,37 @@
     w.appendChild(pre);
   }
 
+  function buildDiagramActions() {
+    var bar = document.createElement("div");
+    bar.className = "mermaid-actions";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", tr("mermaid.actions"));
+    [
+      { action: "zoom", icon: "maximize", label: tr("mermaid.zoom") },
+      { action: "open-tab", icon: "external", label: tr("mermaid.openTab") }
+    ].forEach(function (item) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mermaid-btn";
+      btn.setAttribute("data-mermaid-action", item.action);
+      btn.title = item.label;
+      btn.setAttribute("aria-label", item.label);
+      btn.appendChild(icon(item.icon));
+      bar.appendChild(btn);
+    });
+    return bar;
+  }
+
+  function setDiagramSvg(w, svg) {
+    w._svg = svg;
+    w.innerHTML = "";
+    var stage = document.createElement("div");
+    stage.className = "mermaid-stage";
+    stage.innerHTML = svg;
+    w.appendChild(buildDiagramActions());
+    w.appendChild(stage);
+  }
+
   function renderDiagrams() {
     var variant = diagramVariant();
     var jobs = [];
@@ -525,18 +557,21 @@
       var key = variant + "\u0000" + w._code;
       w.classList.remove("mermaid-error");
       if (mermaidCache.has(key)) {
-        w.innerHTML = mermaidCache.get(key);
-        lastDiagram[idx] = w.innerHTML;
+        setDiagramSvg(w, mermaidCache.get(key));
+        lastDiagram[idx] = w._svg;
         return;
       }
       // Keep the previous drawing visible (dimmed) while the new one renders: no flicker while typing
-      if (lastDiagram[idx]) w.innerHTML = lastDiagram[idx];
-      else w.innerHTML = '<div class="mermaid-placeholder">' + escapeHtml(tr("mermaid.drawing")) + "</div>";
+      if (lastDiagram[idx]) setDiagramSvg(w, lastDiagram[idx]);
+      else {
+        w._svg = "";
+        w.innerHTML = '<div class="mermaid-placeholder">' + escapeHtml(tr("mermaid.drawing")) + "</div>";
+      }
       w.classList.add("loading");
       jobs.push(mermaidSvg(w._code, variant).then(function (svg) {
         if (!w.isConnected) return;
         w.classList.remove("loading");
-        w.innerHTML = svg;
+        setDiagramSvg(w, svg);
         lastDiagram[idx] = svg;
       }, function (err) {
         if (w.isConnected) showDiagramError(w, err);
@@ -551,6 +586,258 @@
     var h = vb.length === 4 && vb[3] > 0 ? vb[3] : parseFloat(svgEl.getAttribute("height")) || 400;
     return { w: w, h: h };
   }
+
+  function measureSvg(svgEl) {
+    var vb = (svgEl.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) return { w: vb[2], h: vb[3] };
+    var rect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : null;
+    if (rect && rect.width > 0 && rect.height > 0) return { w: rect.width, h: rect.height };
+    return svgSize(svgEl);
+  }
+
+  // ---------- Mermaid open-in-tab & interactive zoom lightbox ----------
+  var openTabUrls = [];
+
+  function prepareStandaloneSvg(svgEl) {
+    var size = measureSvg(svgEl);
+    var clone = svgEl.cloneNode(true);
+    var isDark = root.getAttribute("data-theme") === "dark";
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    if (!clone.getAttribute("viewBox")) {
+      clone.setAttribute("viewBox", "0 0 " + size.w + " " + size.h);
+    }
+    clone.setAttribute("width", String(Math.ceil(size.w)));
+    clone.setAttribute("height", String(Math.ceil(size.h)));
+    clone.style.maxWidth = "none";
+    clone.style.cursor = "";
+    clone.style.display = "block";
+    clone.style.margin = "auto";
+    clone.style.backgroundColor = isDark ? "#0d1117" : "#ffffff";
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+  }
+
+  function openDiagramInNewTab(svgEl) {
+    if (!svgEl) return;
+    var xml = prepareStandaloneSvg(svgEl);
+    var url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
+    openTabUrls.push(url);
+    if (openTabUrls.length > 30) URL.revokeObjectURL(openTabUrls.shift());
+    var win = window.open(url, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+    } else {
+      toast(tr("mermaid.popupBlocked"), { type: "error" });
+    }
+  }
+
+  var mlbDialog = $("mermaid-lightbox");
+  var mlbViewport = $("mlb-viewport");
+  var mlbCanvas = $("mlb-canvas");
+  var mlbPct = $("mlb-zoom-pct");
+  var MLB_MIN = 0.15, MLB_MAX = 10;
+  var mlbScale = 1, mlbTx = 0, mlbTy = 0, mlbBaseW = 600, mlbBaseH = 400, mlbFitScale = 1;
+  var mlbCode = "", mlbSvgEl = null;
+  var mlbPointers = new Map(), mlbPinchDist = 0, mlbPinchMid = null;
+
+  function mlbApply() {
+    mlbCanvas.style.transform = "translate(" + mlbTx + "px, " + mlbTy + "px) scale(" + mlbScale + ")";
+    mlbPct.textContent = Math.round(mlbScale * 100) + "%";
+  }
+
+  function mlbCenterAt(scale) {
+    var vw = mlbViewport.clientWidth || window.innerWidth;
+    var vh = mlbViewport.clientHeight || window.innerHeight;
+    mlbScale = Math.min(MLB_MAX, Math.max(MLB_MIN, scale));
+    mlbTx = (vw - mlbBaseW * mlbScale) / 2;
+    mlbTy = (vh - mlbBaseH * mlbScale) / 2;
+    mlbApply();
+  }
+
+  function mlbFit() {
+    var vw = mlbViewport.clientWidth || window.innerWidth;
+    var vh = mlbViewport.clientHeight || window.innerHeight;
+    var pad = isMobile() ? 24 : 48;
+    var fit = Math.min(2.5, (vw - pad) / mlbBaseW, (vh - pad) / mlbBaseH);
+    if (!isFinite(fit) || fit <= 0) fit = 1;
+    mlbFitScale = Math.min(MLB_MAX, Math.max(MLB_MIN, fit));
+    mlbCenterAt(mlbFitScale);
+  }
+
+  function mlbZoomTo(nextScale, cx, cy) {
+    var s = Math.min(MLB_MAX, Math.max(MLB_MIN, nextScale));
+    if (cx === undefined || cy === undefined) {
+      cx = (mlbViewport.clientWidth || window.innerWidth) / 2;
+      cy = (mlbViewport.clientHeight || window.innerHeight) / 2;
+    }
+    mlbTx = cx - (cx - mlbTx) * (s / mlbScale);
+    mlbTy = cy - (cy - mlbTy) * (s / mlbScale);
+    mlbScale = s;
+    mlbApply();
+  }
+
+  function openDiagramLightbox(w) {
+    if (!mlbDialog || !w) return;
+    var srcSvg = w.querySelector(".mermaid-stage svg");
+    if (!srcSvg) return;
+    var size = measureSvg(srcSvg);
+    mlbCode = w._code || "";
+    mlbBaseW = Math.max(1, size.w);
+    mlbBaseH = Math.max(1, size.h);
+
+    // Scope SVG IDs so markers/defs inside the modal never collide with the preview DOM
+    var xml = new XMLSerializer().serializeToString(srcSvg);
+    var origId = srcSvg.getAttribute("id");
+    if (origId) {
+      var re = new RegExp(origId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d)", "g");
+      xml = xml.replace(re, origId + "-lb");
+    }
+    mlbCanvas.innerHTML = xml;
+    mlbSvgEl = mlbCanvas.querySelector("svg");
+    if (!mlbSvgEl) return;
+    if (!mlbSvgEl.getAttribute("viewBox")) {
+      mlbSvgEl.setAttribute("viewBox", "0 0 " + mlbBaseW + " " + mlbBaseH);
+    }
+    mlbSvgEl.setAttribute("width", String(mlbBaseW));
+    mlbSvgEl.setAttribute("height", String(mlbBaseH));
+    mlbSvgEl.style.maxWidth = "none";
+    mlbSvgEl.style.cursor = "";
+
+    if (!mlbDialog.open) mlbDialog.showModal();
+    mlbFit();
+  }
+
+  if (mlbDialog) {
+    $("mlb-zoom-in").addEventListener("click", function () { mlbZoomTo(mlbScale * 1.25); });
+    $("mlb-zoom-out").addEventListener("click", function () { mlbZoomTo(mlbScale / 1.25); });
+    mlbPct.addEventListener("click", function () { mlbCenterAt(1); });
+    $("mlb-fit").addEventListener("click", mlbFit);
+    $("mlb-open-tab").addEventListener("click", function () { openDiagramInNewTab(mlbSvgEl); });
+    $("mlb-close").addEventListener("click", function () { mlbDialog.close(); });
+
+    $("mlb-download-png").addEventListener("click", function () {
+      if (!mlbCode) return;
+      mermaidSvg(mlbCode, "export").then(svgToPng).then(function (png) {
+        var a = document.createElement("a");
+        a.href = png.src;
+        a.download = fileName() + "-diagram.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }).catch(function () {
+        toast(tr("mermaid.downloadFail"), { type: "error" });
+      });
+    });
+
+    mlbDialog.addEventListener("click", function (e) {
+      if (e.target === mlbDialog) mlbDialog.close();
+    });
+
+    mlbDialog.addEventListener("close", function () {
+      mlbCanvas.innerHTML = "";
+      mlbSvgEl = null;
+      mlbCode = "";
+      mlbPointers.clear();
+      mlbPinchDist = 0;
+      mlbPinchMid = null;
+      mlbViewport.classList.remove("dragging");
+    });
+
+    mlbDialog.addEventListener("keydown", function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "+" || e.key === "=") { e.preventDefault(); mlbZoomTo(mlbScale * 1.25); }
+      else if (e.key === "-" || e.key === "_") { e.preventDefault(); mlbZoomTo(mlbScale / 1.25); }
+      else if (e.key === "0") { e.preventDefault(); mlbFit(); }
+      else if (e.key === "1") { e.preventDefault(); mlbCenterAt(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); mlbTx += 60; mlbApply(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); mlbTx -= 60; mlbApply(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); mlbTy += 60; mlbApply(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); mlbTy -= 60; mlbApply(); }
+    });
+
+    mlbViewport.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      var rect = mlbViewport.getBoundingClientRect();
+      var factor = Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * 0.002);
+      mlbZoomTo(mlbScale * factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+
+    mlbViewport.addEventListener("dblclick", function (e) {
+      var rect = mlbViewport.getBoundingClientRect();
+      if (Math.abs(mlbScale - mlbFitScale) < 0.05) {
+        mlbZoomTo(Math.min(4, Math.max(mlbFitScale * 2, 1.5)), e.clientX - rect.left, e.clientY - rect.top);
+      } else {
+        mlbFit();
+      }
+    });
+
+    mlbViewport.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      mlbViewport.setPointerCapture(e.pointerId);
+      mlbPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (mlbPointers.size === 1) {
+        mlbViewport.classList.add("dragging");
+      } else if (mlbPointers.size === 2) {
+        var pts = Array.from(mlbPointers.values());
+        mlbPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        mlbPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      }
+    });
+
+    mlbViewport.addEventListener("pointermove", function (e) {
+      if (!mlbPointers.has(e.pointerId)) return;
+      var prev = mlbPointers.get(e.pointerId);
+      mlbPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (mlbPointers.size === 1) {
+        mlbTx += e.clientX - prev.x;
+        mlbTy += e.clientY - prev.y;
+        mlbApply();
+      } else if (mlbPointers.size === 2) {
+        var pts = Array.from(mlbPointers.values());
+        var dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        var mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (mlbPinchDist > 0 && mlbPinchMid) {
+          var rect = mlbViewport.getBoundingClientRect();
+          mlbTx += mid.x - mlbPinchMid.x;
+          mlbTy += mid.y - mlbPinchMid.y;
+          mlbZoomTo(mlbScale * (dist / mlbPinchDist), mid.x - rect.left, mid.y - rect.top);
+        }
+        mlbPinchDist = dist;
+        mlbPinchMid = mid;
+      }
+    });
+
+    function mlbEndPointer(e) {
+      mlbPointers.delete(e.pointerId);
+      if (mlbPointers.size < 2) { mlbPinchDist = 0; mlbPinchMid = null; }
+      if (mlbPointers.size === 0) mlbViewport.classList.remove("dragging");
+    }
+    mlbViewport.addEventListener("pointerup", mlbEndPointer);
+    mlbViewport.addEventListener("pointercancel", mlbEndPointer);
+  }
+
+  preview.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest(".mermaid-btn") : null;
+    if (btn) {
+      var w = btn.closest(".mermaid-wrap");
+      if (!w || w.classList.contains("loading") || w.classList.contains("mermaid-error")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var action = btn.getAttribute("data-mermaid-action");
+      if (action === "zoom") openDiagramLightbox(w);
+      else if (action === "open-tab") openDiagramInNewTab(w.querySelector(".mermaid-stage svg"));
+      return;
+    }
+    var stage = e.target.closest ? e.target.closest(".mermaid-stage") : null;
+    if (!stage) return;
+    if (e.target.closest("a") || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var sel = window.getSelection ? window.getSelection().toString().trim() : "";
+    if (sel) return;
+    var wrap = stage.closest(".mermaid-wrap");
+    if (wrap && !wrap.classList.contains("loading") && !wrap.classList.contains("mermaid-error")) {
+      openDiagramLightbox(wrap);
+    }
+  });
 
   // SVG -> PNG data URL (Word and rich-text paste targets do not handle inline SVG)
   function svgToPng(svgText) {
@@ -3196,7 +3483,7 @@
   };
 
   function pasteReady(container) {
-    container.querySelectorAll(".code-copy, .block-copy").forEach(function (el) { el.remove(); });
+    container.querySelectorAll(".code-copy, .block-copy, .mermaid-actions").forEach(function (el) { el.remove(); });
     container.querySelectorAll(".code-wrap").forEach(function (w) {
       while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
       w.remove();
@@ -4849,6 +5136,7 @@
 
   // Global shortcuts
   document.addEventListener("keydown", function (e) {
+    if (mlbDialog && mlbDialog.open) return;
     var mod = e.ctrlKey || e.metaKey;
     var k = e.key.toLowerCase();
     if (mod && !e.altKey && !e.shiftKey && k === "s") {
@@ -4932,6 +5220,8 @@
   window.addEventListener("beforeunload", function () {
     clearTimeout(persistTimer);
     persist(true);
+    openTabUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    openTabUrls = [];
   });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") { clearTimeout(persistTimer); persist(true); }
