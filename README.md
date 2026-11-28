@@ -1,16 +1,31 @@
 # MD Helper
 
-Ứng dụng web miễn phí để đọc, viết và xuất tài liệu Markdown ngay trong trình duyệt. Dùng thử tại [hotromd.github.io](https://hotromd.github.io/).
+Ứng dụng web miễn phí để đọc, viết, quản lý và xuất tài liệu Markdown ngay trong trình duyệt — một sản phẩm của **[Hỗ Trợ Giải Pháp Số (Hotroso)](https://hotroso.github.io/)**.
 
-## Tính năng
+Dùng thử ngay tại **[hotromd.github.io](https://hotromd.github.io/)** (hỗ trợ cả **Tiếng Việt** và **English**, cài được như ứng dụng **PWA** để dùng offline).
 
-- Xem trước Markdown trực tiếp, chuyển đổi giữa chế độ soạn thảo, chia đôi và xem trước.
-- Chế độ Chuyên nghiệp cho phép sửa trực tiếp và dán nội dung có định dạng bằng toolbar; tài liệu vẫn lưu dưới dạng Markdown, còn kiểu Markdown không biểu diễn được dùng HTML nhúng đã làm sạch.
-- Dán nội dung có định dạng từ Excel và các ứng dụng khác trong chế độ xem trước; hỗ trợ bảng cùng các định dạng phổ biến như màu, viền, font và căn lề.
-- Quản lý nhiều tài liệu bằng thư mục, ghim, tìm kiếm và mục lục.
-- Hỗ trợ tô màu code, sơ đồ Mermaid, danh sách công việc và giao diện sáng/tối.
-- Xuất Markdown, HTML, Word, PDF hoặc sao chép nội dung có định dạng.
-- Tự động lưu tài liệu trong bộ nhớ trình duyệt trên thiết bị hiện tại; ứng dụng không gửi tài liệu lên máy chủ.
+## Tính năng nổi bật
+
+- **4 chế độ làm việc (`Alt+1/2/3/4`)**:
+  - **Soạn thảo (Edit)**, **Chia đôi (Split)**, **Xem trước (Preview)** và **Chuyên nghiệp (Pro)** — sửa trực tiếp trên giao diện hiển thị với thanh công cụ định dạng, bảng lưới chọn kích thước, thanh công cụ hàng/cột bảng tương tác, popover chèn ảnh/liên kết, sửa Callout và công thức toán; tài liệu vẫn lưu chuẩn Markdown (kèm HTML nhúng đã làm sạch khi cần).
+- **Hỗ trợ Markdown mở rộng**:
+  - GitHub Flavored Markdown (GFM), danh sách công việc (bấm tick trực tiếp ở chế độ xem trước),
+  - **GitHub Alerts** (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`),
+  - Công thức toán **LaTeX / KaTeX** (`$inline$` và `$$block$$`),
+  - Sơ đồ **Mermaid** (tự chuyển thành ảnh khi xuất Word hoặc sao chép),
+  - Tô màu cú pháp code (`highlight.js`).
+- **Dán thông minh (Smart Paste)**:
+  - Dán bảng và nội dung có định dạng trực tiếp từ **Excel, Google Sheets, Word** (giữ bảng, màu, viền, font, căn lề).
+  - Bôi đen văn bản rồi dán URL để tự tạo liên kết Markdown.
+- **Quản lý nhiều tài liệu**:
+  - Thư mục (kéo-thả tài liệu và thả file `.md` trực tiếp vào thư mục), ghim tài liệu, sắp xếp, mẫu tài liệu (**Templates**), mục lục tự động (**Outline/TOC**),
+  - Tìm kiếm toàn văn không dấu trên tất cả tài liệu (`/` hoặc `Ctrl+Shift+F`), Tìm & Thay thế trong tài liệu (`Ctrl+F` / `Ctrl+H`),
+  - **Thùng rác (Trash)** cho phép khôi phục tài liệu đã xóa.
+- **Xuất & Sao lưu linh hoạt**:
+  - Xuất **Markdown (`.md`)**, **HTML**, **Word**, **PDF**, **ZIP** (xuất toàn bộ tài liệu dạng `.md`), sao chép từng khối/mục có giữ định dạng khi rê chuột, và sao lưu/khôi phục toàn bộ dữ liệu dạng **JSON**.
+- **Giao diện & Quyền riêng tư**:
+  - Giao diện **Sáng / Tối / Tự động**, hỗ trợ PWA offline.
+  - Tự động lưu trong bộ nhớ trình duyệt trên thiết bị hiện tại; **không gửi tài liệu lên máy chủ**.
 
 ## Chạy trên máy
 
@@ -20,8 +35,8 @@ Không cần cài đặt hay build. Clone repository, mở thư mục dự án v
 python3 -m http.server 8000
 ```
 
-Sau đó mở <http://localhost:8000/>. Ứng dụng dùng `marked` và các thư viện giao diện có sẵn trong `lib/`; tô màu code tải thư viện từ CDN khi mở trang, còn Mermaid chỉ tải khi tài liệu có sơ đồ.
+Sau đó mở <http://localhost:8000/>. Ứng dụng dùng `marked` và CSS giao diện có sẵn trong `lib/`; các thư viện bổ sung như highlight code, KaTeX và Mermaid được tải theo nhu cầu khi tài liệu sử dụng.
 
 ## Lưu ý dữ liệu
 
-Tài liệu được lưu trong trình duyệt và không tự đồng bộ giữa các trình duyệt hoặc thiết bị. Hãy dùng chức năng **Sao lưu** trong ứng dụng để xuất bản sao dữ liệu.
+Tài liệu được lưu cục bộ trong trình duyệt hiện tại và không tự đồng bộ giữa các thiết bị. Hãy dùng chức năng **Sao lưu** hoặc **Xuất tất cả dạng Markdown (.zip)** để lưu bản dự phòng an toàn.
