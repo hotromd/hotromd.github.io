@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MD Helper - Read and write Markdown in your browser</title>
-<meta name="description" content="MD Helper: free, local-first Markdown editor, reader and exporter right in your browser. Live preview, Pro WYSIWYG mode, nested folders, Mermaid diagrams, KaTeX math, GitHub alerts, and Word/PDF/HTML/ZIP export. Your data stays on your device.">
+<meta name="description" content="MD Helper: free, local-first Markdown editor, reader and exporter right in your browser or desktop PWA. Live preview, Pro WYSIWYG mode, folder import &amp; direct local folder sync, Mermaid diagrams, KaTeX math, GitHub alerts, and Word/PDF/HTML/ZIP export. Your data stays on your device.">
 <meta name="author" content="MD Helper">
 <meta name="copyright" content="© 2026 MD Helper (mdhelper.github.io). All rights reserved.">
 <script type="application/ld+json">
@@ -28,7 +28,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MD Helper">
 <meta property="og:title" content="MD Helper - Read and write Markdown in your browser">
-<meta property="og:description" content="Free, local-first Markdown editor, reader and exporter right in your browser — Pro WYSIWYG mode, nested folders, Mermaid, KaTeX, and Word/PDF/HTML/ZIP export.">
+<meta property="og:description" content="Free, local-first Markdown editor, reader and exporter right in your browser or desktop PWA — Pro WYSIWYG mode, folder import &amp; direct local folder sync, Mermaid, KaTeX, and Word/PDF/HTML/ZIP export.">
 <meta property="og:url" content="https://mdhelper.github.io/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="vi_VN">
@@ -134,10 +134,41 @@
   </div>
 
   <div class="actions">
-    <button id="btn-open" class="btn" data-i18n-title="open.title" title="Open .md files (Ctrl+O), or drop them onto the window">
-      <svg class="i"><use href="#i-upload"/></svg><span class="lbl" data-i18n="open.label">Open</span>
-    </button>
-    <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+    <div class="menu-wrap">
+      <button id="btn-open" class="btn" data-i18n-title="open.title" title="Open files or a folder (Ctrl+O), or drop them onto the window"
+        aria-haspopup="menu" aria-expanded="false" aria-controls="menu-open">
+        <svg class="i"><use href="#i-upload"/></svg><span class="lbl" data-i18n="open.label">Open</span><svg class="i i-sm"><use href="#i-chevron"/></svg>
+      </button>
+      <div id="menu-open" class="menu menu-open" role="menu" hidden>
+        <button role="menuitem" data-action="open-files">
+          <span class="mi-label"><svg class="i"><use href="#i-file"/></svg><span data-i18n="open.files">Open files…</span></span>
+          <small>Ctrl+O</small>
+        </button>
+        <div class="menu-sep" role="separator"></div>
+        <div class="menu-label" data-i18n="open.folderHeading">Open folder</div>
+        <button role="menuitem" data-action="import-folder" data-i18n-title="open.importFolderTitle" title="Copy Markdown files and subfolders into MD Helper's browser workspace">
+          <span class="mi-label"><svg class="i"><use href="#i-folder-plus"/></svg><span data-i18n="open.importFolder">Import folder…</span></span>
+          <small data-i18n="open.importFolderHint">Copy</small>
+        </button>
+        <button id="mi-local-folder" role="menuitem" data-action="open-local-folder" data-i18n-title="open.localFolderTitle" title="Open a folder directly from your computer and save changes back to disk">
+          <span class="mi-label"><svg class="i"><use href="#i-folder"/></svg><span data-i18n="open.localFolder">Open local folder…</span></span>
+          <small data-i18n="open.localFolderHint">Direct</small>
+        </button>
+        <div id="sep-local-recent" class="menu-sep" role="separator" hidden></div>
+        <button id="mi-reopen-local" role="menuitem" data-action="reopen-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-restore"/></svg><span id="mi-reopen-local-label"></span></span>
+        </button>
+        <div id="sep-local-active" class="menu-sep" role="separator" hidden></div>
+        <button id="mi-reload-local" role="menuitem" data-action="reload-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-sync"/></svg><span data-i18n="local.reload">Reload folder from disk</span></span>
+        </button>
+        <button id="mi-close-local" role="menuitem" data-action="close-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-x"/></svg><span data-i18n="local.close">Close local folder</span></span>
+        </button>
+      </div>
+    </div>
+    <input id="file-input" type="file" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" multiple hidden>
+    <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
 
     <div class="menu-wrap">
       <button id="btn-export" class="btn btn-primary" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export">
@@ -169,6 +200,32 @@
 
 <div class="layout">
   <aside id="sidebar" class="sidebar" data-i18n-aria="sidebar.aria" aria-label="Documents">
+    <div id="local-bar" class="local-bar" hidden>
+      <div class="local-bar-info">
+        <svg class="i fi"><use href="#i-folder"/></svg>
+        <div class="local-bar-text">
+          <span id="local-bar-name" class="local-bar-name"></span>
+          <span id="local-bar-sub" class="local-bar-sub" data-i18n="local.badge">Local folder · Direct save</span>
+        </div>
+      </div>
+      <div class="local-bar-actions">
+        <button id="btn-local-reload" type="button" class="icon-btn" data-i18n-title="local.reload" data-i18n-aria="local.reload" title="Reload folder from disk" aria-label="Reload folder from disk">
+          <svg class="i"><use href="#i-sync"/></svg>
+        </button>
+        <button id="btn-local-close" type="button" class="icon-btn" data-i18n-title="local.close" data-i18n-aria="local.close" title="Close local folder" aria-label="Close local folder">
+          <svg class="i"><use href="#i-x"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="local-reopen-bar" class="local-reopen-bar" hidden>
+      <button id="btn-local-reopen" type="button" class="local-reopen-btn">
+        <svg class="i fi"><use href="#i-folder"/></svg>
+        <span id="local-reopen-label"></span>
+      </button>
+      <button id="btn-local-reopen-dismiss" type="button" class="icon-btn" data-i18n-title="close" data-i18n-aria="close" title="Close" aria-label="Close">
+        <svg class="i"><use href="#i-x"/></svg>
+      </button>
+    </div>
     <div class="sidebar-top">
       <div class="new-row">
         <button id="btn-new" class="btn btn-primary btn-block" data-i18n-title="new.title" title="New document (Alt+N)">

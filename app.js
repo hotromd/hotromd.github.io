@@ -42,6 +42,20 @@
   var viewState = {}; // per-document cursor/scroll, kept in memory only
   var prefs = loadPrefs();
 
+  // Local folder (File System Access API) workspace state
+  var workspaceMode = "browser"; // "browser" | "local"
+  var localRootHandle = null;
+  var localRootName = "";
+  var localReadOnly = false;
+  var localDirHandles = Object.create(null);  // folder.id -> FileSystemDirectoryHandle
+  var localFileHandles = Object.create(null); // doc.id -> { handle, dirHandle, fileName, relPath }
+  var localDirtyIds = Object.create(null);    // doc.id -> true
+  var savedLocalHandle = null;                // last FileSystemDirectoryHandle persisted in IndexedDB
+  var MAX_LOCAL_FILES = 1000;
+  var MAX_LOCAL_DEPTH = 12;
+  var MD_FILE_RE = /\.(md|markdown|mdown|mkd|txt)$/i;
+  var SKIP_DIR_RE = /^(\.|node_modules$)/i;
+
   // ---------- utils ----------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function isMobile() { return mqMobile.matches; }
@@ -76,7 +90,7 @@
     var d = {
       mode: localStorage.getItem(KEY_MODE) || "split", theme: "auto", sidebar: true,
       outline: false, sync: true, split: 50, fontScale: 1, sidebarWidth: 280, lang: window.I18N.lang,
-      sort: "updated"
+      sort: "updated", localReopenDismissed: false
     };
     Object.keys(d).forEach(function (k) { if (p[k] === undefined) p[k] = d[k]; });
     return p;
@@ -276,6 +290,30 @@
     });
   }
 
+  function idbGetKey(key) {
+    return openIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readonly");
+        var req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = function () { resolve(req.result !== undefined ? req.result : null); };
+        req.onerror = function () { reject(req.error || new Error("IndexedDB get error")); };
+      });
+    }).catch(function () { return null; });
+  }
+
+  function idbSetKey(key, val) {
+    return openIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        var store = tx.objectStore(IDB_STORE);
+        if (val == null) store.delete(key); else store.put(val, key);
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error || new Error("IndexedDB set error")); };
+        tx.onabort = function () { reject(tx.error || new Error("IndexedDB set aborted")); };
+      });
+    }).catch(function () { return false; });
+  }
+
   function readLocalFallback() {
     var f = [], t = [], d = null;
     try { f = JSON.parse(localStorage.getItem(KEY_FOLDERS) || "[]"); } catch (e) { f = []; }
@@ -340,7 +378,7 @@
   function markSaved() {
     var d = new Date();
     lastSavedAt = pad(d.getHours()) + ":" + pad(d.getMinutes());
-    setSaveState(tr("saved", { time: lastSavedAt }));
+    setSaveState(tr(workspaceMode === "local" ? "local.saved" : "saved", { time: lastSavedAt }));
   }
 
   function markSaveFull(quiet) {
@@ -355,6 +393,9 @@
 
   function persist(quiet) {
     clearTimeout(persistTimer);
+    if (workspaceMode === "local") {
+      return persistLocalDirty(quiet);
+    }
     if (current) {
       try { localStorage.setItem(KEY_ACTIVE, current.id); } catch (e) {}
     }
@@ -395,6 +436,7 @@
     return job;
   }
   function persistSoon() {
+    if (workspaceMode === "local" && localReadOnly) return;
     setSaveState(tr("saving"));
     clearTimeout(persistTimer);
     persistTimer = setTimeout(persist, 400);
@@ -1576,7 +1618,7 @@
       var item = document.createElement("button");
       item.className = "doc-item";
       if (doc === current) item.setAttribute("aria-current", "true");
-      item.title = title + "\n" + tr("doc.updated", { time: fullTime(doc.updated) });
+      item.title = (doc.relPath ? doc.relPath : title) + "\n" + tr("doc.updated", { time: fullTime(doc.updated) });
 
       var t = document.createElement("span");
       t.className = "doc-title";
@@ -1626,19 +1668,44 @@
     }, true);
   }
 
-  function createFolder(rename, parentId) {
+  function createFolder(rename, parentId, onCreated) {
     var parent = findFolder(parentId);
+    if (workspaceMode === "local") {
+      if (localReadOnly) {
+        toast(tr("local.saveFail"), { type: "error" });
+        return null;
+      }
+      var parentHandle = (parent && localDirHandles[parent.id]) || localRootHandle;
+      if (!parentHandle) return null;
+      uniqueLocalDirName(parentHandle, sanitizeFsName(tr("folder.new"), "New folder")).then(function (dirName) {
+        return parentHandle.getDirectoryHandle(dirName, { create: true }).then(function (subHandle) {
+          var prefix = parent ? folderPathNames(parent).join("/") : "";
+          var relDir = prefix ? prefix + "/" + dirName : dirName;
+          var f = { id: "ldir:" + relDir + ":" + uid(), name: dirName, parentId: parent ? parent.id : null, collapsed: false, created: Date.now() };
+          folders.push(f);
+          localDirHandles[f.id] = subHandle;
+          if (parent) expandAncestors(parent.id);
+          if (searchInput.value) searchInput.value = "";
+          if (!sidebarVisible()) setSidebar(true);
+          if (onCreated) onCreated(f);
+          if (rename) startRename(f); else renderList();
+        });
+      }).catch(function () { toast(tr("local.opFail"), { type: "error" }); });
+      return null;
+    }
     var f = { id: uid(), name: tr("folder.new"), parentId: parent ? parent.id : null, collapsed: false, created: Date.now() };
     folders.push(f);
     if (parent) expandAncestors(parent.id);
     persist();
     if (searchInput.value) searchInput.value = "";
     if (!sidebarVisible()) setSidebar(true);
+    if (onCreated) onCreated(f);
     if (rename) startRename(f); else renderList();
     return f;
   }
 
   function startRename(f) {
+    if (workspaceMode === "local" && localReadOnly) return;
     renamingId = f.id;
     renameDraft = f.name;
     renderList();
@@ -1647,6 +1714,31 @@
   function commitRename(f, name, fromBlur) {
     renamingId = null;
     name = String(name || "").trim().slice(0, 80);
+    if (workspaceMode === "local") {
+      var clean = sanitizeFsName(name, "");
+      if (clean && clean !== f.name && !localReadOnly && localDirHandles[f.id]) {
+        var parent = findFolder(f.parentId);
+        var parentHandle = (parent && localDirHandles[parent.id]) || localRootHandle;
+        var oldName = f.name;
+        var oldHandle = localDirHandles[f.id];
+        uniqueLocalDirName(parentHandle, clean, oldName).then(function (finalName) {
+          return moveLocalDirectory(parentHandle, oldHandle, oldName, parentHandle, finalName).then(function (newHandle) {
+            f.name = finalName;
+            return rebindLocalSubtree(f, newHandle);
+          });
+        }).then(function () {
+          renderTitle();
+          renderList();
+        }).catch(function () {
+          toast(tr("local.opFail"), { type: "error" });
+          renderTitle();
+          renderList();
+        });
+      }
+      renderTitle();
+      if (fromBlur) renderListAfterPointer(); else renderList();
+      return;
+    }
     if (name && name !== f.name) { f.name = name; persist(); }
     renderTitle();
     if (fromBlur) renderListAfterPointer(); else renderList();
@@ -1654,6 +1746,60 @@
 
   function removeFolder(f) {
     var parentId = f.parentId || null;
+    if (workspaceMode === "local") {
+      if (localReadOnly) {
+        toast(tr("local.saveFail"), { type: "error" });
+        return;
+      }
+      var dirHandle = localDirHandles[f.id];
+      var parent = findFolder(parentId);
+      var parentHandle = (parent && localDirHandles[parent.id]) || localRootHandle;
+      if (!dirHandle || !parentHandle) return;
+      // Check disk contents first: only allow removing a folder if it has no unmanaged/unknown entries
+      var managedDocs = docs.filter(function (d) { return d.folderId === f.id && localFileHandles[d.id]; });
+      var managedSubfolders = childFoldersOf(f.id);
+      var managedNames = Object.create(null);
+      managedDocs.forEach(function (d) { managedNames[localFileHandles[d.id].fileName] = "file"; });
+      var hasBlockingEntries = managedSubfolders.length > 0;
+      iterDirValues(dirHandle, function (entry) {
+        if (!managedNames[entry.name]) hasBlockingEntries = true;
+      }).then(function () {
+        if (hasBlockingEntries) {
+          toast(tr("local.folderNotEmpty", { name: f.name }), { type: "error", timeout: 5000 });
+          return;
+        }
+        // Move managed .md files up to parent folder first, then remove the empty folder non-recursively
+        var chain = Promise.resolve();
+        var movedDocIds = [];
+        managedDocs.forEach(function (d) {
+          chain = chain.then(function () {
+            return moveLocalFile(d, parentId).then(function (ok) {
+              if (ok) movedDocIds.push(d.id);
+            });
+          });
+        });
+        return chain.then(function () {
+          // Verify directory is now completely empty before removing
+          var stillHasEntries = false;
+          return iterDirValues(dirHandle, function () { stillHasEntries = true; }).then(function () {
+            if (stillHasEntries) {
+              toast(tr("local.folderNotEmpty", { name: f.name }), { type: "error", timeout: 5000 });
+              return;
+            }
+            return parentHandle.removeEntry(f.name).then(function () {
+              delete localDirHandles[f.id];
+              folders = folders.filter(function (x) { return x !== f; });
+              renderList();
+              renderTitle();
+              toast(movedDocIds.length
+                ? tr("folder.deletedKept", { name: f.name, n: movedDocIds.length })
+                : tr("folder.deleted", { name: f.name }));
+            });
+          });
+        });
+      }).catch(function () { toast(tr("local.opFail"), { type: "error" }); });
+      return;
+    }
     var docIds = docs.filter(function (d) { return d.folderId === f.id; }).map(function (d) { return d.id; });
     var subIds = folders.filter(function (sub) { return (sub.parentId || null) === f.id; }).map(function (sub) { return sub.id; });
     folders = folders.filter(function (x) { return x !== f; });
@@ -1684,6 +1830,10 @@
   function moveDoc(doc, folderId) {
     folderId = folderId || null;
     if ((doc.folderId || null) === folderId) return;
+    if (workspaceMode === "local") {
+      moveLocalFile(doc, folderId);
+      return;
+    }
     var f = findFolder(folderId);
     doc.folderId = f ? f.id : null;
     if (f) expandAncestors(f.id);
@@ -1698,6 +1848,34 @@
     if ((folder.parentId || null) === targetParentId) return;
     if (targetParentId && isDescendantFolder(targetParentId, folder.id)) return;
     var target = findFolder(targetParentId);
+    if (workspaceMode === "local") {
+      if (localReadOnly) {
+        toast(tr("local.saveFail"), { type: "error" });
+        return;
+      }
+      var oldParent = findFolder(folder.parentId);
+      var oldParentHandle = (oldParent && localDirHandles[oldParent.id]) || localRootHandle;
+      var newParentHandle = (target && localDirHandles[target.id]) || localRootHandle;
+      var dirHandle = localDirHandles[folder.id];
+      if (!oldParentHandle || !newParentHandle || !dirHandle) return;
+      persist(true).then(function () {
+        return uniqueLocalDirName(newParentHandle, folder.name).then(function (finalName) {
+          return moveLocalDirectory(oldParentHandle, dirHandle, folder.name, newParentHandle, finalName).then(function (newHandle) {
+            folder.parentId = target ? target.id : null;
+            folder.name = finalName;
+            if (target) expandAncestors(target.id);
+            return rebindLocalSubtree(folder, newHandle);
+          });
+        });
+      }).then(function () {
+        renderList();
+        renderTitle();
+        toast(target
+          ? tr("folder.movedIn", { name: folder.name, target: folderPathLabel(target) })
+          : tr("folder.movedOut", { name: folder.name }));
+      }).catch(function () { toast(tr("local.opFail"), { type: "error" }); });
+      return;
+    }
     folder.parentId = target ? target.id : null;
     if (target) expandAncestors(target.id);
     persist();
@@ -1756,9 +1934,9 @@
     sep.className = "menu-sep";
     menu.appendChild(sep);
     add(tr("move.newFolder"), "folder-plus", false, function () {
-      var f = createFolder(false, doc.folderId || null);
-      moveDoc(doc, f.id);
-      startRename(f);
+      createFolder(true, doc.folderId || null, function (f) {
+        moveDoc(doc, f.id);
+      });
     }, 0);
 
     menu.addEventListener("click", function (e) { e.stopPropagation(); });
@@ -1860,12 +2038,18 @@
 
   function renderTitle() {
     titleInput.value = getTitle(current);
-    titleInput.classList.toggle("auto", !!current.titleAuto);
-    btnAutoTitle.hidden = !!current.titleAuto;
-    document.title = getTitle(current) + " - " + appName();
+    if (workspaceMode === "local") {
+      var hasHeading = /^ {0,3}#{1,6}[ \t]+\S/m.test(current.content || "");
+      titleInput.classList.toggle("auto", !!current._unsavedLocal && !!current.titleAuto);
+      btnAutoTitle.hidden = localReadOnly || !hasHeading;
+    } else {
+      titleInput.classList.toggle("auto", !!current.titleAuto);
+      btnAutoTitle.hidden = !!current.titleAuto;
+    }
+    document.title = getTitle(current) + (workspaceMode === "local" ? " · " + localRootName : "") + " - " + appName();
     var f = folderOf(current);
     var chip = $("doc-folder");
-    $("doc-folder-name").textContent = f ? folderPathLabel(f) : tr("noFolder");
+    $("doc-folder-name").textContent = f ? folderPathLabel(f) : (workspaceMode === "local" ? localRootName : tr("noFolder"));
     chip.title = f ? folderPathLabel(f) + " — " + tr("folderChip.title") : tr("folderChip.title");
     chip.classList.toggle("is-root", !f);
   }
@@ -1884,7 +2068,9 @@
     if (current !== doc) lastDiagram = {};
     current = doc;
     editor.value = doc.content;
-    try { localStorage.setItem(KEY_ACTIVE, doc.id); } catch (e) {}
+    if (workspaceMode === "browser") {
+      try { localStorage.setItem(KEY_ACTIVE, doc.id); } catch (e) {}
+    }
     renderTitle();
     renderList();
     if (app.dataset.mode === "pro") refreshProEditor();
@@ -1902,6 +2088,16 @@
 
   function create(content, title, silent, folderId) {
     var f = findFolder(folderId);
+    if (workspaceMode === "local" && !silent) {
+      createLocalDocOnDisk(content || "", title || "", f ? f.id : null).then(function (doc) {
+        if (!doc) return;
+        if (searchInput.value) searchInput.value = "";
+        open(doc);
+        if (app.dataset.mode === "pro") proEditor.focus();
+        else if (app.dataset.mode !== "view") editor.focus();
+      });
+      return null;
+    }
     var doc = newDoc(content, f ? f.id : null);
     if (title) { doc.title = title; doc.titleAuto = false; }
     if (f) expandAncestors(f.id);
@@ -1926,6 +2122,58 @@
 
   function remove(doc) {
     var title = getTitle(doc);
+    if (workspaceMode === "local") {
+      if (localReadOnly) {
+        toast(tr("local.saveFail"), { type: "error" });
+        return;
+      }
+      var meta = localFileHandles[doc.id];
+      var savedContent = doc.content;
+      delete localDirtyIds[doc.id];
+      delete localFileHandles[doc.id];
+      docs = docs.filter(function (d) { return d !== doc; });
+      var localPlaceholder = null;
+      if (!docs.length) {
+        localPlaceholder = newDoc("");
+        localPlaceholder._unsavedLocal = true;
+        docs.push(localPlaceholder);
+      }
+      if (doc === current) { current = null; open(sortedDocs()[0]); } else renderList();
+      var removeDisk = meta ? meta.dirHandle.removeEntry(meta.fileName) : Promise.resolve();
+      removeDisk.then(function () {
+        toast(tr("doc.deleted", { title: title }), {
+          timeout: 7000,
+          action: {
+            label: tr("undo"),
+            fn: function () {
+              var restoreDisk = meta
+                ? meta.dirHandle.getFileHandle(meta.fileName, { create: true }).then(function (fh) {
+                    return writeFileHandle(fh, savedContent).then(function () {
+                      meta.handle = fh;
+                      localFileHandles[doc.id] = meta;
+                    });
+                  })
+                : Promise.resolve();
+              restoreDisk.then(function () {
+                if (localPlaceholder && localPlaceholder._unsavedLocal && !localPlaceholder.content && docs.indexOf(localPlaceholder) >= 0) {
+                  docs = docs.filter(function (d) { return d !== localPlaceholder; });
+                }
+                if (docs.indexOf(doc) < 0) docs.push(doc);
+                open(doc);
+              }).catch(function () { toast(tr("local.opFail"), { type: "error" }); });
+            }
+          }
+        });
+      }).catch(function () {
+        // Restore in-memory if disk removal failed
+        if (meta) localFileHandles[doc.id] = meta;
+        if (localPlaceholder) docs = docs.filter(function (d) { return d !== localPlaceholder; });
+        if (docs.indexOf(doc) < 0) docs.push(doc);
+        open(doc);
+        toast(tr("local.opFail"), { type: "error" });
+      });
+      return;
+    }
     docs = docs.filter(function (d) { return d !== doc; });
     trash = [doc].concat(trash.filter(function (d) { return d.id !== doc.id; })).slice(0, 40);
     var placeholder = null;
@@ -1977,6 +2225,14 @@
   }
 
   function duplicate(doc) {
+    if (workspaceMode === "local") {
+      createLocalDocOnDisk(doc.content, getTitle(doc) + tr("doc.copySuffix"), doc.folderId).then(function (copy) {
+        if (!copy) return;
+        open(copy);
+        toast(tr("doc.duplicated"));
+      });
+      return;
+    }
     var copy = newDoc(doc.content, doc.folderId);
     copy.title = getTitle(doc) + tr("doc.copySuffix");
     copy.titleAuto = false;
@@ -2069,7 +2325,8 @@
       updateStats();
     }
     renderList();
-    if (lastSavedAt) setSaveState(tr("saved", { time: lastSavedAt }));
+    updateLocalUi();
+    if (lastSavedAt) setSaveState(tr(workspaceMode === "local" ? "local.saved" : "saved", { time: lastSavedAt }));
     if (!gsPanel.hidden) renderSearch();
     toast(tr("lang.switched"));
   }
@@ -2124,7 +2381,12 @@
   function onContentChange() {
     current.content = editor.value;
     current.updated = Date.now();
-    if (current.titleAuto) renderTitle();
+    if (workspaceMode === "local") {
+      if (!localReadOnly) localDirtyIds[current.id] = true;
+      renderTitle();
+    } else if (current.titleAuto) {
+      renderTitle();
+    }
     persistSoon();
     updateStats();
     clearTimeout(renderTimer);
@@ -5003,6 +5265,10 @@
   }
 
   function restore(text) {
+    if (workspaceMode === "local") {
+      toast(tr("local.restoreBlocked"), { type: "error", timeout: 5000 });
+      return;
+    }
     var data;
     try { data = JSON.parse(text); } catch (e) { toast(tr("backup.invalid"), { type: "error" }); return; }
     var list = Array.isArray(data) ? data : data && data.docs;
@@ -5043,11 +5309,704 @@
     });
   }
 
-  // ---------- file open ----------
+  // ---------- file open, folder import & local folder sync ----------
+  function isSupportedDocFile(name, type) {
+    return MD_FILE_RE.test(name || "") || /^text\//.test(type || "");
+  }
+  function isSupportedLocalFileName(name) {
+    return MD_FILE_RE.test(name || "");
+  }
+  function sanitizeFsName(name, fallback) {
+    var clean = String(name || "")
+      .replace(/[\/\\:*?"<>|\x00-\x1f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^\.+|\.+$/g, "")
+      .slice(0, 120);
+    return clean || fallback || "untitled";
+  }
+  function fileBaseName(fileName) {
+    return String(fileName || "").replace(/\.[^.]+$/, "");
+  }
+  function fileExt(fileName) {
+    var m = String(fileName || "").match(/\.[^.]+$/);
+    return m ? m[0] : ".md";
+  }
+  function pathHasSkippedDir(dirSegments) {
+    for (var i = 0; i < dirSegments.length; i++) {
+      if (SKIP_DIR_RE.test(dirSegments[i])) return true;
+    }
+    return false;
+  }
+  function hasLocalFolderApi() {
+    return typeof window.showDirectoryPicker === "function";
+  }
+  function iterDirValues(dirHandle, onEntry) {
+    var it = dirHandle.values();
+    function next() {
+      return it.next().then(function (res) {
+        if (res.done) return;
+        return Promise.resolve(onEntry(res.value)).then(next);
+      });
+    }
+    return next();
+  }
+  function ensureDirPermission(handle, mode) {
+    var opts = { mode: mode || "readwrite" };
+    if (typeof handle.queryPermission !== "function") return Promise.resolve(true);
+    return handle.queryPermission(opts).then(function (state) {
+      if (state === "granted") return true;
+      if (typeof handle.requestPermission !== "function") return false;
+      return handle.requestPermission(opts).then(function (nextState) {
+        return nextState === "granted";
+      });
+    }).catch(function () { return false; });
+  }
+  function writeFileHandle(fileHandle, text) {
+    return fileHandle.createWritable().then(function (writable) {
+      return writable.write(text).then(function () {
+        return writable.close();
+      }, function (err) {
+        try { writable.close(); } catch (e) {}
+        throw err;
+      });
+    });
+  }
+  function uniqueLocalFileName(dirHandle, desiredBase, ext, excludeName) {
+    var base = sanitizeFsName(desiredBase, "untitled");
+    var extension = ext || ".md";
+    var n = 1;
+    function tryNext() {
+      var candidate = (n === 1 ? base : base + "-" + n) + extension;
+      if (excludeName && candidate.toLowerCase() === excludeName.toLowerCase()) return Promise.resolve(candidate);
+      return dirHandle.getFileHandle(candidate, { create: false }).then(function () {
+        n++;
+        return tryNext();
+      }, function (err) {
+        if (err && err.name === "NotFoundError") return candidate;
+        // If another error (e.g. TypeMismatchError because a dir has this name), try next suffix
+        n++;
+        if (n > 200) return base + "-" + uid() + extension;
+        return tryNext();
+      });
+    }
+    return tryNext();
+  }
+  function uniqueLocalDirName(parentHandle, desiredName, excludeName) {
+    var base = sanitizeFsName(desiredName, "New folder");
+    var n = 1;
+    function tryNext() {
+      var candidate = n === 1 ? base : base + " " + n;
+      if (excludeName && candidate.toLowerCase() === excludeName.toLowerCase()) return Promise.resolve(candidate);
+      return parentHandle.getDirectoryHandle(candidate, { create: false }).then(function () {
+        n++;
+        return tryNext();
+      }, function (err) {
+        if (err && err.name === "NotFoundError") return candidate;
+        n++;
+        if (n > 200) return base + " " + uid();
+        return tryNext();
+      });
+    }
+    return tryNext();
+  }
+  function ensureBrowserFolderPath(segments, baseParentId, createdIds) {
+    var parentId = baseParentId || null;
+    segments.forEach(function (seg) {
+      var name = String(seg || "").trim();
+      if (!name) return;
+      var existing = folders.find(function (f) {
+        return (f.parentId || null) === parentId && f.name.toLowerCase() === name.toLowerCase();
+      });
+      if (existing) {
+        parentId = existing.id;
+      } else {
+        var nf = { id: uid(), name: name, parentId: parentId, collapsed: false, created: Date.now() };
+        folders.push(nf);
+        if (createdIds) createdIds[nf.id] = true;
+        parentId = nf.id;
+      }
+    });
+    return parentId;
+  }
+  function ensureLocalDirPath(segments, baseFolderId, createdIds) {
+    var parentId = baseFolderId || null;
+    var parentHandle = parentId ? localDirHandles[parentId] : localRootHandle;
+    var relPrefix = parentId && findFolder(parentId) ? folderPathNames(findFolder(parentId)).join("/") : "";
+    var chain = Promise.resolve({ folderId: parentId, dirHandle: parentHandle, relPrefix: relPrefix });
+    segments.forEach(function (seg) {
+      var name = sanitizeFsName(seg, "Folder");
+      chain = chain.then(function (state) {
+        var existing = folders.find(function (f) {
+          return (f.parentId || null) === state.folderId && f.name.toLowerCase() === name.toLowerCase();
+        });
+        if (existing && localDirHandles[existing.id]) {
+          return {
+            folderId: existing.id,
+            dirHandle: localDirHandles[existing.id],
+            relPrefix: state.relPrefix ? state.relPrefix + "/" + existing.name : existing.name
+          };
+        }
+        return state.dirHandle.getDirectoryHandle(name, { create: true }).then(function (subHandle) {
+          var rel = state.relPrefix ? state.relPrefix + "/" + name : name;
+          var fid = "ldir:" + rel;
+          var nf = findFolder(fid);
+          if (!nf) {
+            nf = { id: fid, name: name, parentId: state.folderId, collapsed: false, created: Date.now() };
+            folders.push(nf);
+            if (createdIds) createdIds[nf.id] = true;
+          }
+          localDirHandles[nf.id] = subHandle;
+          return { folderId: nf.id, dirHandle: subHandle, relPrefix: rel };
+        });
+      });
+    });
+    return chain;
+  }
+  function removeEmptyLocalDraft() {
+    var idx = docs.findIndex(function (d) { return d._unsavedLocal && !d.content && !localFileHandles[d.id]; });
+    if (idx >= 0) docs.splice(idx, 1);
+  }
+  function createLocalDocOnDisk(content, title, folderId, opts) {
+    opts = opts || {};
+    if (localReadOnly) {
+      toast(tr("local.saveFail"), { type: "error" });
+      return Promise.resolve(null);
+    }
+    var folder = findFolder(folderId);
+    var dirHandle = (folder && localDirHandles[folder.id]) || localRootHandle;
+    if (!dirHandle) return Promise.resolve(null);
+    var desiredBase = opts.fileName
+      ? fileBaseName(opts.fileName)
+      : (title || (content ? autoTitle(content) : tr("untitled")));
+    var ext = opts.fileName ? fileExt(opts.fileName) : ".md";
+    return uniqueLocalFileName(dirHandle, desiredBase, ext).then(function (fileName) {
+      return dirHandle.getFileHandle(fileName, { create: true }).then(function (fileHandle) {
+        var normalized = normalizeEol(content || "");
+        return writeFileHandle(fileHandle, normalized).then(function () {
+          removeEmptyLocalDraft();
+          var dirPrefix = folder ? folderPathNames(folder).join("/") : "";
+          var relPath = dirPrefix ? dirPrefix + "/" + fileName : fileName;
+          var doc = {
+            id: "local:" + relPath + ":" + uid(),
+            title: fileBaseName(fileName),
+            titleAuto: false,
+            pinned: false,
+            folderId: folder ? folder.id : null,
+            content: normalized,
+            updated: Date.now(),
+            fileName: fileName,
+            relPath: relPath
+          };
+          localFileHandles[doc.id] = {
+            handle: fileHandle,
+            dirHandle: dirHandle,
+            fileName: fileName,
+            relPath: relPath
+          };
+          if (folder) expandAncestors(folder.id);
+          docs.push(doc);
+          markSaved();
+          return doc;
+        });
+      });
+    }).catch(function () {
+      toast(tr("local.opFail"), { type: "error" });
+      return null;
+    });
+  }
+  function writeLocalDocToDisk(doc, quiet) {
+    if (!doc) return Promise.resolve(true);
+    if (localReadOnly) {
+      delete localDirtyIds[doc.id];
+      return Promise.resolve(false);
+    }
+    var meta = localFileHandles[doc.id];
+    if (!meta) {
+      // First save of an unsaved placeholder draft in an empty local folder
+      if (!doc.content && doc._unsavedLocal) {
+        delete localDirtyIds[doc.id];
+        return Promise.resolve(true);
+      }
+      var folder = findFolder(doc.folderId);
+      var dirHandle = (folder && localDirHandles[folder.id]) || localRootHandle;
+      if (!dirHandle) return Promise.resolve(false);
+      var desiredBase = (!doc.titleAuto && doc.title.trim()) ? doc.title.trim() : autoTitle(doc.content);
+      return uniqueLocalFileName(dirHandle, desiredBase, ".md").then(function (fileName) {
+        return dirHandle.getFileHandle(fileName, { create: true }).then(function (fileHandle) {
+          return writeFileHandle(fileHandle, doc.content).then(function () {
+            var dirPrefix = folder ? folderPathNames(folder).join("/") : "";
+            var relPath = dirPrefix ? dirPrefix + "/" + fileName : fileName;
+            doc.fileName = fileName;
+            doc.relPath = relPath;
+            doc.title = fileBaseName(fileName);
+            doc.titleAuto = false;
+            doc._unsavedLocal = false;
+            localFileHandles[doc.id] = {
+              handle: fileHandle,
+              dirHandle: dirHandle,
+              fileName: fileName,
+              relPath: relPath
+            };
+            delete localDirtyIds[doc.id];
+            if (doc === current) renderTitle();
+            renderList();
+            return true;
+          });
+        });
+      }).catch(function () {
+        setSaveState(tr("local.saveFail"), true);
+        if (!quiet) toast(tr("local.saveFailToast", { name: doc.fileName || getTitle(doc) }), { type: "error", timeout: 5000 });
+        return false;
+      });
+    }
+    return writeFileHandle(meta.handle, doc.content).then(function () {
+      delete localDirtyIds[doc.id];
+      return true;
+    }).catch(function () {
+      setSaveState(tr("local.saveFail"), true);
+      if (!quiet) toast(tr("local.saveFailToast", { name: meta.fileName || getTitle(doc) }), { type: "error", timeout: 5000 });
+      return false;
+    });
+  }
+  function persistLocalDirty(quiet) {
+    if (localReadOnly) return Promise.resolve(false);
+    var dirtyIds = Object.keys(localDirtyIds);
+    if (!dirtyIds.length) return Promise.resolve(true);
+    var toSave = dirtyIds.map(function (id) {
+      return docs.find(function (d) { return d.id === id; });
+    }).filter(Boolean);
+    if (!toSave.length) {
+      localDirtyIds = Object.create(null);
+      return Promise.resolve(true);
+    }
+    var run = function () {
+      var allOk = true;
+      var chain = Promise.resolve();
+      toSave.forEach(function (doc) {
+        chain = chain.then(function () {
+          if (!localDirtyIds[doc.id]) return;
+          return writeLocalDocToDisk(doc, quiet).then(function (ok) {
+            if (!ok) allOk = false;
+          });
+        });
+      });
+      return chain.then(function () {
+        if (allOk) markSaved();
+        return allOk;
+      });
+    };
+    var job = persistQueue.then(run, run);
+    persistQueue = job.catch(function () {});
+    return job;
+  }
+  function renameLocalDoc(doc, rawTitle) {
+    if (!doc || workspaceMode !== "local" || localReadOnly) return Promise.resolve(false);
+    var meta = localFileHandles[doc.id];
+    var cleanBase = sanitizeFsName(rawTitle, "");
+    if (!cleanBase) {
+      renderTitle();
+      return Promise.resolve(false);
+    }
+    if (!meta) {
+      doc.title = cleanBase;
+      doc.titleAuto = false;
+      localDirtyIds[doc.id] = true;
+      return persistLocalDirty(false).then(function () {
+        renderTitle();
+        renderList();
+        return true;
+      });
+    }
+    var ext = fileExt(meta.fileName);
+    var desiredName = MD_FILE_RE.test(cleanBase) ? cleanBase : (cleanBase + ext);
+    if (desiredName === meta.fileName) {
+      doc.title = fileBaseName(meta.fileName);
+      renderTitle();
+      return Promise.resolve(true);
+    }
+    return uniqueLocalFileName(meta.dirHandle, fileBaseName(desiredName), fileExt(desiredName), meta.fileName).then(function (finalName) {
+      var flushFirst = localDirtyIds[doc.id] ? writeLocalDocToDisk(doc, true) : Promise.resolve(true);
+      return flushFirst.then(function () {
+        var doRename = (typeof meta.handle.move === "function")
+          ? meta.handle.move(finalName).then(function () { return meta.handle; })
+          : meta.dirHandle.getFileHandle(finalName, { create: true }).then(function (newHandle) {
+              return writeFileHandle(newHandle, doc.content).then(function () {
+                return meta.dirHandle.removeEntry(meta.fileName).then(function () { return newHandle; });
+              });
+            });
+        return doRename.then(function (nextHandle) {
+          var folder = findFolder(doc.folderId);
+          var dirPrefix = folder ? folderPathNames(folder).join("/") : "";
+          var relPath = dirPrefix ? dirPrefix + "/" + finalName : finalName;
+          meta.handle = nextHandle;
+          meta.fileName = finalName;
+          meta.relPath = relPath;
+          doc.fileName = finalName;
+          doc.relPath = relPath;
+          doc.title = fileBaseName(finalName);
+          doc.titleAuto = false;
+          doc.updated = Date.now();
+          renderTitle();
+          renderList();
+          toast(tr("local.renameOk", { name: finalName }));
+          return true;
+        });
+      });
+    }).catch(function () {
+      doc.title = fileBaseName(meta.fileName);
+      renderTitle();
+      toast(tr("local.opFail"), { type: "error" });
+      return false;
+    });
+  }
+  function moveLocalFile(doc, targetFolderId) {
+    if (!doc || workspaceMode !== "local" || localReadOnly) return Promise.resolve(false);
+    var targetFolder = findFolder(targetFolderId);
+    var destDirHandle = (targetFolder && localDirHandles[targetFolder.id]) || localRootHandle;
+    if (!destDirHandle) return Promise.resolve(false);
+    var meta = localFileHandles[doc.id];
+    if (!meta) {
+      doc.folderId = targetFolder ? targetFolder.id : null;
+      if (targetFolder) expandAncestors(targetFolder.id);
+      renderList();
+      if (doc === current) renderTitle();
+      return Promise.resolve(true);
+    }
+    var flushFirst = localDirtyIds[doc.id] ? writeLocalDocToDisk(doc, true) : Promise.resolve(true);
+    return flushFirst.then(function () {
+      return uniqueLocalFileName(destDirHandle, fileBaseName(meta.fileName), fileExt(meta.fileName)).then(function (finalName) {
+        var doMove = (typeof meta.handle.move === "function")
+          ? meta.handle.move(destDirHandle, finalName).then(function () { return meta.handle; })
+          : destDirHandle.getFileHandle(finalName, { create: true }).then(function (newHandle) {
+              return writeFileHandle(newHandle, doc.content).then(function () {
+                return meta.dirHandle.removeEntry(meta.fileName).then(function () { return newHandle; });
+              });
+            });
+        return doMove.then(function (nextHandle) {
+          var dirPrefix = targetFolder ? folderPathNames(targetFolder).join("/") : "";
+          var relPath = dirPrefix ? dirPrefix + "/" + finalName : finalName;
+          meta.handle = nextHandle;
+          meta.dirHandle = destDirHandle;
+          meta.fileName = finalName;
+          meta.relPath = relPath;
+          doc.folderId = targetFolder ? targetFolder.id : null;
+          doc.fileName = finalName;
+          doc.relPath = relPath;
+          doc.title = fileBaseName(finalName);
+          if (targetFolder) expandAncestors(targetFolder.id);
+          renderList();
+          if (doc === current) renderTitle();
+          toast(targetFolder
+            ? tr("moved.in", { title: getTitle(doc), folder: folderPathLabel(targetFolder) })
+            : tr("moved.out", { title: getTitle(doc) }));
+          return true;
+        });
+      });
+    }).catch(function () {
+      toast(tr("local.opFail"), { type: "error" });
+      return false;
+    });
+  }
+  function copyDirRecursive(srcDir, destDir) {
+    return iterDirValues(srcDir, function (entry) {
+      if (entry.kind === "directory") {
+        return destDir.getDirectoryHandle(entry.name, { create: true }).then(function (subDest) {
+          return copyDirRecursive(entry, subDest);
+        });
+      }
+      return entry.getFile().then(function (file) {
+        return file.arrayBuffer().then(function (buf) {
+          return destDir.getFileHandle(entry.name, { create: true }).then(function (destFile) {
+            return writeFileHandle(destFile, buf);
+          });
+        });
+      });
+    });
+  }
+  function moveLocalDirectory(oldParent, dirHandle, oldName, newParent, newName) {
+    var tryMove;
+    if (typeof dirHandle.move === "function") {
+      tryMove = (oldParent === newParent ? dirHandle.move(newName) : dirHandle.move(newParent, newName))
+        .then(function () { return dirHandle; });
+    } else {
+      tryMove = Promise.reject(new Error("no move"));
+    }
+    return tryMove.catch(function () {
+      return newParent.getDirectoryHandle(newName, { create: true }).then(function (destHandle) {
+        return copyDirRecursive(dirHandle, destHandle).then(function () {
+          return oldParent.removeEntry(oldName, { recursive: true }).then(function () {
+            return destHandle;
+          });
+        });
+      });
+    });
+  }
+  function rebindLocalSubtree(folder, dirHandle) {
+    localDirHandles[folder.id] = dirHandle;
+    var dirPrefix = folderPathNames(folder).join("/");
+    var chain = Promise.resolve();
+    docs.forEach(function (d) {
+      if (d.folderId !== folder.id) return;
+      var meta = localFileHandles[d.id];
+      if (!meta) return;
+      chain = chain.then(function () {
+        return dirHandle.getFileHandle(meta.fileName, { create: false }).then(function (fh) {
+          meta.handle = fh;
+          meta.dirHandle = dirHandle;
+          meta.relPath = dirPrefix + "/" + meta.fileName;
+          d.relPath = meta.relPath;
+        }).catch(function () {});
+      });
+    });
+    childFoldersOf(folder.id).forEach(function (sub) {
+      chain = chain.then(function () {
+        return dirHandle.getDirectoryHandle(sub.name, { create: false }).then(function (subHandle) {
+          return rebindLocalSubtree(sub, subHandle);
+        }).catch(function () {});
+      });
+    });
+    return chain;
+  }
+  function scanLocalDirectory(rootHandle) {
+    var prevCollapsed = Object.create(null);
+    var prevPinned = Object.create(null);
+    if (workspaceMode === "local") {
+      folders.forEach(function (f) { prevCollapsed[f.id] = !!f.collapsed; });
+      docs.forEach(function (d) { if (d.pinned && d.relPath) prevPinned[d.relPath] = true; });
+    }
+    var scannedDocs = [];
+    var scannedFolders = [];
+    var dirMap = Object.create(null);
+    var fileMap = Object.create(null);
+    var truncated = false;
+
+    function walk(dirHandle, parentFolderId, relPrefix, depth) {
+      if (depth > MAX_LOCAL_DEPTH) return Promise.resolve();
+      var subDirs = [];
+      var fileEntries = [];
+      return iterDirValues(dirHandle, function (entry) {
+        if (!entry || !entry.name) return;
+        if (entry.kind === "directory") {
+          if (SKIP_DIR_RE.test(entry.name)) return;
+          subDirs.push(entry);
+        } else if (entry.kind === "file") {
+          if (isSupportedLocalFileName(entry.name)) fileEntries.push(entry);
+        }
+      }).then(function () {
+        subDirs.sort(function (a, b) {
+          return a.name.localeCompare(b.name, "vi", { numeric: true, sensitivity: "base" });
+        });
+        fileEntries.sort(function (a, b) {
+          return a.name.localeCompare(b.name, "vi", { numeric: true, sensitivity: "base" });
+        });
+        var chain = Promise.resolve();
+        fileEntries.forEach(function (entry) {
+          chain = chain.then(function () {
+            if (scannedDocs.length >= MAX_LOCAL_FILES) {
+              truncated = true;
+              return;
+            }
+            return entry.getFile().then(function (file) {
+              return file.text().then(function (content) {
+                var relPath = relPrefix ? relPrefix + "/" + entry.name : entry.name;
+                var doc = {
+                  id: "local:" + relPath,
+                  title: fileBaseName(entry.name),
+                  titleAuto: false,
+                  pinned: !!prevPinned[relPath],
+                  folderId: parentFolderId,
+                  content: normalizeEol(content),
+                  updated: file.lastModified || Date.now(),
+                  fileName: entry.name,
+                  relPath: relPath
+                };
+                scannedDocs.push(doc);
+                fileMap[doc.id] = {
+                  handle: entry,
+                  dirHandle: dirHandle,
+                  fileName: entry.name,
+                  relPath: relPath
+                };
+              });
+            }).catch(function () {});
+          });
+        });
+        subDirs.forEach(function (entry) {
+          chain = chain.then(function () {
+            var relDir = relPrefix ? relPrefix + "/" + entry.name : entry.name;
+            var fid = "ldir:" + relDir;
+            var folderObj = {
+              id: fid,
+              name: entry.name,
+              parentId: parentFolderId,
+              collapsed: prevCollapsed[fid] !== undefined ? prevCollapsed[fid] : false,
+              created: Date.now()
+            };
+            scannedFolders.push(folderObj);
+            dirMap[fid] = entry;
+            return walk(entry, fid, relDir, depth + 1);
+          });
+        });
+        return chain;
+      });
+    }
+
+    return walk(rootHandle, null, "", 0).then(function () {
+      return {
+        docs: scannedDocs,
+        folders: scannedFolders,
+        dirMap: dirMap,
+        fileMap: fileMap,
+        truncated: truncated
+      };
+    });
+  }
+  function updateLocalUi() {
+    var isLocal = workspaceMode === "local";
+    var localBar = $("local-bar");
+    if (localBar) {
+      localBar.hidden = !isLocal;
+      if (isLocal) {
+        $("local-bar-name").textContent = localRootName;
+        var sub = $("local-bar-sub");
+        sub.textContent = tr(localReadOnly ? "local.badgeReadonly" : "local.badge");
+        sub.classList.toggle("readonly", localReadOnly);
+      }
+    }
+    var reopenBar = $("local-reopen-bar");
+    var showReopen = !isLocal && !!savedLocalHandle && !prefs.localReopenDismissed;
+    if (reopenBar) {
+      reopenBar.hidden = !showReopen;
+      if (showReopen) $("local-reopen-label").textContent = tr("local.reopen", { name: savedLocalHandle.name });
+    }
+    var miLocal = $("mi-local-folder");
+    if (miLocal) miLocal.classList.toggle("is-unsupported", !hasLocalFolderApi());
+    var showMenuReopen = !isLocal && !!savedLocalHandle;
+    var sepRecent = $("sep-local-recent");
+    var miReopen = $("mi-reopen-local");
+    if (sepRecent) sepRecent.hidden = !showMenuReopen;
+    if (miReopen) {
+      miReopen.hidden = !showMenuReopen;
+      if (showMenuReopen) $("mi-reopen-local-label").textContent = tr("local.reopen", { name: savedLocalHandle.name });
+    }
+    var sepActive = $("sep-local-active");
+    var miReload = $("mi-reload-local");
+    var miClose = $("mi-close-local");
+    if (sepActive) sepActive.hidden = !isLocal;
+    if (miReload) miReload.hidden = !isLocal;
+    if (miClose) miClose.hidden = !isLocal;
+
+    titleInput.placeholder = tr(isLocal ? "local.titlePlaceholder" : "title.placeholder");
+    titleInput.readOnly = isLocal && localReadOnly;
+  }
+  function activateLocalFolder(handle, isReload) {
+    if (!handle) return Promise.resolve(false);
+    var prevRelPath = (isReload && current && current.relPath) ? current.relPath : null;
+    var flushBefore = persist(true);
+    return flushBefore.then(function () {
+      return ensureDirPermission(handle, "readwrite").then(function (rw) {
+        if (rw) return { ok: true, readonly: false };
+        return ensureDirPermission(handle, "read").then(function (ro) {
+          return { ok: ro, readonly: true };
+        });
+      });
+    }).then(function (perm) {
+      if (!perm.ok) {
+        toast(tr("local.permDenied", { name: handle.name }), { type: "error" });
+        return false;
+      }
+      localReadOnly = perm.readonly;
+      return scanLocalDirectory(handle).then(function (res) {
+        var realCount = res.docs.length;
+        workspaceMode = "local";
+        localRootHandle = handle;
+        localRootName = handle.name;
+        localDirHandles = res.dirMap;
+        localFileHandles = res.fileMap;
+        localDirtyIds = Object.create(null);
+        docs = res.docs;
+        folders = res.folders;
+        trash = [];
+        normalizeFolders();
+        if (!docs.length) {
+          var draft = newDoc("", null);
+          draft._unsavedLocal = true;
+          docs = [draft];
+        }
+        savedLocalHandle = handle;
+        prefs.localReopenDismissed = false;
+        savePrefs();
+        idbSetKey("localFolderHandle", handle);
+
+        var nextDoc = (prevRelPath && docs.find(function (d) { return d.relPath === prevRelPath; })) || sortedDocs()[0];
+        if (searchInput.value) searchInput.value = "";
+        updateLocalUi();
+        if (!sidebarVisible()) setSidebar(true);
+        open(nextDoc);
+        markSaved();
+
+        if (perm.readonly) {
+          toast(tr("local.readonlyWarn", { name: handle.name }), { timeout: 5000 });
+        } else if (isReload) {
+          toast(tr("local.reloaded", { name: handle.name, n: realCount }));
+        } else if (!realCount) {
+          toast(tr("local.openedEmpty", { name: handle.name }), { timeout: 4500 });
+        } else {
+          toast(tr("local.opened", { name: handle.name, n: realCount }));
+        }
+        if (res.truncated) {
+          toast(tr("local.truncated", { max: MAX_LOCAL_FILES }), { timeout: 5000 });
+        }
+        return true;
+      });
+    }).catch(function () {
+      toast(tr("local.opFail"), { type: "error" });
+      return false;
+    });
+  }
+  function openLocalFolderPicker() {
+    if (!hasLocalFolderApi()) {
+      toast(tr("local.unsupported"), { type: "error", timeout: 6000 });
+      return;
+    }
+    window.showDirectoryPicker({ id: "mdhelper-folder", mode: "readwrite" }).then(function (handle) {
+      activateLocalFolder(handle, false);
+    }, function (err) {
+      if (err && err.name === "AbortError") return;
+      toast(tr("local.opFail"), { type: "error" });
+    });
+  }
+  function reopenSavedLocalFolder() {
+    if (!savedLocalHandle) return;
+    activateLocalFolder(savedLocalHandle, false);
+  }
+  function reloadLocalFolder() {
+    if (workspaceMode !== "local" || !localRootHandle) return;
+    activateLocalFolder(localRootHandle, true);
+  }
+  function closeLocalFolder() {
+    if (workspaceMode !== "local") return;
+    persist(true).then(function () {
+      workspaceMode = "browser";
+      localRootHandle = null;
+      localRootName = "";
+      localReadOnly = false;
+      localDirHandles = Object.create(null);
+      localFileHandles = Object.create(null);
+      localDirtyIds = Object.create(null);
+      return load().then(function () {
+        updateLocalUi();
+        open(current);
+        toast(tr("local.closed"));
+      });
+    });
+  }
+
   function readFiles(fileList, folderId) {
     var folder = findFolder(folderId);
     var files = Array.prototype.filter.call(fileList, function (f) {
-      return /\.(md|markdown|mdown|mkd|txt)$/i.test(f.name) || /^text\//.test(f.type);
+      return isSupportedDocFile(f.name, f.type);
     });
     var skipped = fileList.length - files.length;
     if (!files.length) {
@@ -5057,11 +6016,34 @@
     Promise.all(files.map(function (f) {
       return f.text().then(function (content) { return { name: f.name, content: normalizeEol(content) }; });
     })).then(function (items) {
+      if (workspaceMode === "local") {
+        if (localReadOnly) {
+          toast(tr("local.saveFail"), { type: "error" });
+          return;
+        }
+        var lastLocal = null;
+        var chain = Promise.resolve();
+        items.forEach(function (it) {
+          chain = chain.then(function () {
+            return createLocalDocOnDisk(it.content, "", folder && folder.id, { fileName: it.name }).then(function (d) {
+              if (d) lastLocal = d;
+            });
+          });
+        });
+        chain.then(function () {
+          if (searchInput.value) searchInput.value = "";
+          if (lastLocal) open(lastLocal);
+          toast((items.length === 1 ? tr("file.opened1", { name: items[0].name }) : tr("file.openedN", { n: items.length })) +
+            (folder ? tr("file.into", { folder: folder.name }) : "") +
+            (skipped ? tr("file.skipped", { n: skipped }) : ""));
+        });
+        return;
+      }
       var last;
       items.forEach(function (it) {
         // Use file name as title only when the content has no heading
         var hasHeading = /^ {0,3}#{1,6}[ \t]+\S/m.test(it.content);
-        last = create(it.content, hasHeading ? "" : it.name.replace(/\.[^.]+$/, ""), true, folder && folder.id);
+        last = create(it.content, hasHeading ? "" : fileBaseName(it.name), true, folder && folder.id);
       });
       persist();
       if (searchInput.value) searchInput.value = "";
@@ -5070,6 +6052,133 @@
         (folder ? tr("file.into", { folder: folder.name }) : "") +
         (skipped ? tr("file.skipped", { n: skipped }) : ""));
     }, function () { toast(tr("file.readFail"), { type: "error" }); });
+  }
+
+  function importFolderEntries(entries, baseFolderId) {
+    var baseFolder = findFolder(baseFolderId);
+    var supported = [];
+    var skipped = 0;
+    entries.forEach(function (entry) {
+      var rel = String(entry.relPath || (entry.file && entry.file.name) || "").replace(/^\/+/, "");
+      var parts = rel.split("/").filter(Boolean);
+      var dirParts = parts.slice(0, -1);
+      if (pathHasSkippedDir(dirParts)) return;
+      if (!entry.file || !isSupportedLocalFileName(entry.file.name)) {
+        if (entry.file && !/^\./.test(entry.file.name)) skipped++;
+        return;
+      }
+      supported.push({ file: entry.file, dirParts: dirParts, name: entry.file.name });
+    });
+    if (!supported.length) {
+      toast(tr("local.noFilesInFolder"), { type: "error" });
+      return;
+    }
+    if (supported.length > MAX_LOCAL_FILES) {
+      supported = supported.slice(0, MAX_LOCAL_FILES);
+      toast(tr("local.truncated", { max: MAX_LOCAL_FILES }), { timeout: 5000 });
+    }
+    Promise.all(supported.map(function (it) {
+      return it.file.text().then(function (content) {
+        return { name: it.name, dirParts: it.dirParts, content: normalizeEol(content) };
+      });
+    })).then(function (items) {
+      var createdFolders = Object.create(null);
+      if (workspaceMode === "local") {
+        if (localReadOnly) {
+          toast(tr("local.saveFail"), { type: "error" });
+          return;
+        }
+        var lastLocal = null;
+        var chain = Promise.resolve();
+        items.forEach(function (it) {
+          chain = chain.then(function () {
+            return ensureLocalDirPath(it.dirParts, baseFolder && baseFolder.id, createdFolders).then(function (dirInfo) {
+              return createLocalDocOnDisk(it.content, "", dirInfo.folderId, { fileName: it.name }).then(function (d) {
+                if (d) lastLocal = d;
+              });
+            });
+          });
+        });
+        chain.then(function () {
+          if (searchInput.value) searchInput.value = "";
+          if (!sidebarVisible()) setSidebar(true);
+          if (lastLocal) open(lastLocal);
+          toast(tr("local.imported", { files: items.length, folders: Object.keys(createdFolders).length }) +
+            (skipped ? tr("file.skipped", { n: skipped }) : ""));
+        });
+        return;
+      }
+      var last = null;
+      items.forEach(function (it) {
+        var targetId = ensureBrowserFolderPath(it.dirParts, baseFolder && baseFolder.id, createdFolders);
+        var hasHeading = /^ {0,3}#{1,6}[ \t]+\S/m.test(it.content);
+        last = create(it.content, hasHeading ? "" : fileBaseName(it.name), true, targetId);
+      });
+      persist();
+      if (searchInput.value) searchInput.value = "";
+      if (!sidebarVisible()) setSidebar(true);
+      if (last) open(last);
+      toast(tr("local.imported", { files: items.length, folders: Object.keys(createdFolders).length }) +
+        (skipped ? tr("file.skipped", { n: skipped }) : ""));
+    }, function () { toast(tr("file.readFail"), { type: "error" }); });
+  }
+
+  function readDroppedEntries(dataTransferItems) {
+    var topEntries = [];
+    var hasDir = false;
+    for (var i = 0; i < dataTransferItems.length; i++) {
+      var item = dataTransferItems[i];
+      if (!item || typeof item.webkitGetAsEntry !== "function") continue;
+      var entry = item.webkitGetAsEntry();
+      if (entry) {
+        if (entry.isDirectory) hasDir = true;
+        topEntries.push(entry);
+      }
+    }
+    if (!hasDir) return null;
+
+    var out = [];
+    function readAllDirEntries(reader) {
+      var batch = [];
+      function step() {
+        return new Promise(function (resolve, reject) {
+          reader.readEntries(resolve, reject);
+        }).then(function (chunk) {
+          if (!chunk || !chunk.length) return batch;
+          batch = batch.concat(Array.prototype.slice.call(chunk));
+          return step();
+        });
+      }
+      return step();
+    }
+    function walkEntry(entry, prefix, depth) {
+      if (!entry || depth > MAX_LOCAL_DEPTH) return Promise.resolve();
+      if (entry.isFile) {
+        return new Promise(function (resolve) {
+          entry.file(function (file) {
+            out.push({ file: file, relPath: prefix ? prefix + "/" + entry.name : entry.name });
+            resolve();
+          }, function () { resolve(); });
+        });
+      }
+      if (entry.isDirectory) {
+        if (SKIP_DIR_RE.test(entry.name)) return Promise.resolve();
+        var nextPrefix = prefix ? prefix + "/" + entry.name : entry.name;
+        return readAllDirEntries(entry.createReader()).then(function (children) {
+          var chain = Promise.resolve();
+          children.forEach(function (ch) {
+            chain = chain.then(function () { return walkEntry(ch, nextPrefix, depth + 1); });
+          });
+          return chain;
+        }).catch(function () {});
+      }
+      return Promise.resolve();
+    }
+    var chain = Promise.resolve();
+    topEntries.forEach(function (e) {
+      chain = chain.then(function () { return walkEntry(e, "", 0); });
+    });
+    return chain.then(function () { return out; });
   }
 
   // ---------- toasts ----------
@@ -5130,6 +6239,12 @@
   }
 
   var actions = {
+    "open-files": function () { $("file-input").click(); },
+    "import-folder": function () { $("folder-input").click(); },
+    "open-local-folder": openLocalFolderPicker,
+    "reopen-local-folder": reopenSavedLocalFolder,
+    "reload-local-folder": reloadLocalFolder,
+    "close-local-folder": closeLocalFolder,
     "export-md": exportMd,
     "export-html": exportHtml,
     "export-doc": exportWord,
@@ -5141,7 +6256,13 @@
         function () { toast(tr("copyFail"), { type: "error" }); });
     },
     backup: backup,
-    restore: function () { $("backup-input").click(); },
+    restore: function () {
+      if (workspaceMode === "local") {
+        toast(tr("local.restoreBlocked"), { type: "error", timeout: 5000 });
+        return;
+      }
+      $("backup-input").click();
+    },
     "empty-trash": emptyTrash,
     "tpl-meeting": function () { createFromTemplate("meeting"); },
     "tpl-readme": function () { createFromTemplate("readme"); },
@@ -5161,7 +6282,9 @@
   }
 
   function menuKeys(e, menu, btn) {
-    var items = Array.prototype.slice.call(menu.querySelectorAll("button"));
+    var items = Array.prototype.slice.call(menu.querySelectorAll("button"))
+      .filter(function (b) { return !b.hidden; });
+    if (!items.length) return;
     var i = items.indexOf(document.activeElement);
     if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
@@ -5181,7 +6304,7 @@
       if (willOpen) {
         menu.hidden = false;
         btn.setAttribute("aria-expanded", "true");
-        var first = menu.querySelector("button");
+        var first = menu.querySelector("button:not([hidden])");
         if (first) first.focus();
       }
     });
@@ -5654,6 +6777,14 @@
 
   // ---------- events: title ----------
   titleInput.addEventListener("input", function () {
+    if (workspaceMode === "local") {
+      if (localReadOnly) return;
+      current.title = titleInput.value;
+      current.titleAuto = false;
+      titleInput.classList.remove("auto");
+      document.title = getTitle(current) + " · " + localRootName + " - " + appName();
+      return;
+    }
     current.title = titleInput.value;
     current.titleAuto = false;
     current.updated = Date.now();
@@ -5664,6 +6795,10 @@
     renderList();
   });
   titleInput.addEventListener("blur", function () {
+    if (workspaceMode === "local") {
+      if (!localReadOnly) renameLocalDoc(current, titleInput.value);
+      return;
+    }
     // Empty title falls back to auto-detection
     if (!titleInput.value.trim()) {
       current.titleAuto = true;
@@ -5674,12 +6809,29 @@
     }
   });
   titleInput.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && app.dataset.mode !== "view") {
+    if (e.key === "Enter") {
       e.preventDefault();
-      if (app.dataset.mode === "pro") proEditor.focus(); else editor.focus();
+      if (workspaceMode === "local") {
+        if (!localReadOnly) renameLocalDoc(current, titleInput.value);
+      }
+      if (app.dataset.mode === "pro") proEditor.focus();
+      else if (app.dataset.mode !== "view") editor.focus();
+      else titleInput.blur();
+    } else if (e.key === "Escape" && workspaceMode === "local") {
+      e.preventDefault();
+      var meta = localFileHandles[current.id];
+      if (meta) current.title = fileBaseName(meta.fileName);
+      renderTitle();
+      titleInput.blur();
     }
   });
   btnAutoTitle.addEventListener("click", function () {
+    if (workspaceMode === "local") {
+      if (localReadOnly) return;
+      var heading = autoTitle(current.content);
+      if (heading && heading !== tr("untitled")) renameLocalDoc(current, heading);
+      return;
+    }
     current.titleAuto = true;
     current.title = "";
     persist();
@@ -5744,9 +6896,17 @@
   $("font-dec").addEventListener("click", function () { changeFont(-0.1); });
   $("font-inc").addEventListener("click", function () { changeFont(0.1); });
 
-  $("btn-open").addEventListener("click", function () { $("file-input").click(); });
   $("file-input").addEventListener("change", function (e) {
     if (e.target.files.length) readFiles(e.target.files);
+    e.target.value = "";
+  });
+  $("folder-input").addEventListener("change", function (e) {
+    if (e.target.files.length) {
+      var entries = Array.prototype.map.call(e.target.files, function (f) {
+        return { file: f, relPath: f.webkitRelativePath || f.name };
+      });
+      importFolderEntries(entries, null);
+    }
     e.target.value = "";
   });
   $("backup-input").addEventListener("change", function (e) {
@@ -5755,6 +6915,16 @@
     if (f) f.text().then(restore);
   });
 
+  $("btn-local-reload").addEventListener("click", reloadLocalFolder);
+  $("btn-local-close").addEventListener("click", closeLocalFolder);
+  $("btn-local-reopen").addEventListener("click", reopenSavedLocalFolder);
+  $("btn-local-reopen-dismiss").addEventListener("click", function () {
+    prefs.localReopenDismissed = true;
+    savePrefs();
+    updateLocalUi();
+  });
+
+  setupMenu($("btn-open"), $("menu-open"));
   setupMenu($("btn-export"), $("menu-export"));
   setupMenu($("btn-more"), $("menu-more"));
   setupMenu($("btn-templates"), $("menu-templates"));
@@ -5901,8 +7071,19 @@
     dragDepth = 0;
     overlay.hidden = true;
     var target = e.target.closest ? e.target.closest(".folder[data-drop]") : null;
+    var targetFolderId = target && target.dataset.drop;
     setDropTarget(null);
-    if (e.dataTransfer.files.length) readFiles(e.dataTransfer.files, target && target.dataset.drop);
+    var dirPromise = e.dataTransfer.items && e.dataTransfer.items.length
+      ? readDroppedEntries(e.dataTransfer.items)
+      : null;
+    if (dirPromise) {
+      dirPromise.then(function (entries) {
+        if (entries && entries.length) importFolderEntries(entries, targetFolderId);
+        else toast(tr("local.noFilesInFolder"), { type: "error" });
+      });
+      return;
+    }
+    if (e.dataTransfer.files.length) readFiles(e.dataTransfer.files, targetFolderId);
   });
 
   function isTyping(el) {
@@ -5916,7 +7097,10 @@
     var k = e.key.toLowerCase();
     if (mod && !e.altKey && !e.shiftKey && k === "s") {
       e.preventDefault();
-      persist().then(function (ok) { if (ok) toast(tr("savedToast")); });
+      if (workspaceMode === "local" && current && !localReadOnly) localDirtyIds[current.id] = true;
+      persist().then(function (ok) {
+        if (ok) toast(tr(workspaceMode === "local" ? "local.savedToast" : "savedToast"));
+      });
     } else if (mod && !e.altKey && !e.shiftKey && k === "o") {
       e.preventDefault();
       $("file-input").click();
@@ -5984,6 +7168,7 @@
 
   if (syncChannel) {
     syncChannel.onmessage = function (ev) {
+      if (workspaceMode === "local") return;
       if (!ev.data || ev.data.type !== "sync" || ev.data.sender === tabId) return;
       if (storageMode !== "idb") return;
       idbReadAll().then(function (data) {
@@ -5993,6 +7178,7 @@
   }
 
   window.addEventListener("storage", function (e) {
+    if (workspaceMode === "local") return;
     if (storageMode !== "ls") return;
     if (e.key === KEY_FOLDERS && e.newValue) {
       try {
@@ -6024,11 +7210,16 @@
     root.classList.toggle("sidebar-collapsed", !prefs.sidebar);
   });
 
-  window.addEventListener("beforeunload", function () {
+  window.addEventListener("beforeunload", function (e) {
     clearTimeout(persistTimer);
+    var hasUnsavedLocal = workspaceMode === "local" && Object.keys(localDirtyIds).length > 0;
     persist(true);
     openTabUrls.forEach(function (u) { URL.revokeObjectURL(u); });
     openTabUrls = [];
+    if (hasUnsavedLocal) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
   });
   window.addEventListener("pagehide", function () {
     clearTimeout(persistTimer);
@@ -6049,12 +7240,29 @@
   applySplit();
   applySidebarWidth();
   applySortMenu();
+  updateLocalUi();
   $("btn-sync").setAttribute("aria-pressed", String(prefs.sync));
   root.classList.toggle("sidebar-collapsed", !prefs.sidebar && !isMobile());
   load().then(function () {
     setMode(prefs.mode);
     open(current);
     setOutline(!!prefs.outline && !isMobile());
+    if (hasLocalFolderApi()) {
+      idbGetKey("localFolderHandle").then(function (h) {
+        if (h && h.kind === "directory") {
+          savedLocalHandle = h;
+          updateLocalUi();
+        }
+      });
+    }
+    if ("launchQueue" in window && typeof window.launchQueue.setConsumer === "function") {
+      window.launchQueue.setConsumer(function (launchParams) {
+        if (!launchParams || !launchParams.files || !launchParams.files.length) return;
+        Promise.all(launchParams.files.map(function (fh) { return fh.getFile(); }))
+          .then(function (files) { if (files.length) readFiles(files); })
+          .catch(function () {});
+      });
+    }
   });
 
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {

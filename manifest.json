@@ -1,7 +1,7 @@
 {
   "name": "MD Helper - Read and write Markdown in your browser",
   "short_name": "MD Helper",
-  "description": "Read, write, manage and export Markdown right in your browser. Live preview, outline, Mermaid diagrams, KaTeX math, GitHub alerts, folders, search, export to Word/PDF/HTML/ZIP.",
+  "description": "Read, write, manage and export Markdown locally in your browser or desktop PWA. Live preview, Pro WYSIWYG mode, folder import & direct local folder sync, Mermaid diagrams, KaTeX math, GitHub alerts, search, and Word/PDF/HTML/ZIP export.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,6 +9,15 @@
   "theme_color": "#0969da",
   "lang": "en",
   "categories": ["productivity", "utilities", "education"],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/markdown": [".md", ".markdown", ".mdown", ".mkd"],
+        "text/plain": [".txt"]
+      }
+    }
+  ],
   "icons": [
     {
       "src": "favicon.svg",

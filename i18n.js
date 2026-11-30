@@ -36,7 +36,7 @@
     "<dt><kbd>Esc</kbd> then <kbd>Tab</kbd></dt><dd>Leave the editor with the keyboard</dd>" +
     "</dl></section></div>" +
     "<h3>Tips</h3><ul class=\"tips\">" +
-    "<li>Drop one or more <code>.md</code> files onto the window to open them.</li>" +
+    "<li>Use <b>Open</b> to open individual files, <b>Import folder</b> (copy into browser workspace), or <b>Open local folder</b> (edit &amp; save directly to disk on Chrome/Edge). You can also drop <code>.md</code> files or folders onto the window.</li>" +
     "<li>Click a checkbox in the preview to tick a task; the Markdown updates itself.</li>" +
     "<li>Use Pro mode to edit the rendered document directly with rich-text tools, including interactive table row/column controls, callouts, and links/images.</li>" +
     "<li>Use <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!IMPORTANT]</code>, <code>&gt; [!WARNING]</code>, or <code>&gt; [!CAUTION]</code> for GitHub-style alert callouts.</li>" +
@@ -50,11 +50,11 @@
     "<li>Drag the right edge of the document list to widen it and read long titles. Double-click the edge to reset.</li>" +
     "<li>Search ignores accents, so plain letters also find accented text (e.g. <i>tieng viet</i> finds <i>tiếng Việt</i>).</li>" +
     "<li>Deleted documents are kept in the <b>Trash</b> at the bottom of the list so you can restore them anytime.</li>" +
-    "<li>Data is stored only in this browser. Use <b>Back up</b> or <b>Export all as Markdown (.zip)</b> (the ⋮ button below the list) to keep a safe copy.</li>" +
+    "<li>Browser workspace data is stored locally in IndexedDB. Use <b>Back up</b> or <b>Export all as Markdown (.zip)</b> (the ⋮ button below the list) to keep a safe copy, or use <b>Open local folder</b> to edit files directly on disk.</li>" +
     "</ul>" +
-    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) is a free, open-source Markdown workspace " +
-    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>). " +
-    "Your documents stay in this browser on this device and are never sent to a server.</p>" +
+    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) is a free, open-source, local-first Markdown workspace " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>) — installable as an offline desktop PWA with direct local folder sync, Pro WYSIWYG editing, Mermaid diagrams, and KaTeX math. " +
+    "Your documents stay on your device (in this browser or your chosen local folder) and are never sent to a server.</p>" +
     "<p class=\"about\">© 2026 MD Helper. Released under the MIT License.</p>";
 
   var helpVi =
@@ -82,7 +82,7 @@
     "<dt><kbd>Esc</kbd> rồi <kbd>Tab</kbd></dt><dd>Rời ô soạn thảo bằng bàn phím</dd>" +
     "</dl></section></div>" +
     "<h3>Mẹo</h3><ul class=\"tips\">" +
-    "<li>Kéo thả một hoặc nhiều file <code>.md</code> vào cửa sổ để mở.</li>" +
+    "<li>Dùng nút <b>Mở</b> để mở từng file, <b>Nhập thư mục</b> (sao chép vào không gian trình duyệt), hoặc <b>Mở thư mục trên máy</b> (sửa &amp; lưu trực tiếp xuống ổ cứng trên Chrome/Edge). Bạn cũng có thể kéo thả file <code>.md</code> hoặc cả thư mục vào cửa sổ.</li>" +
     "<li>Nhấp ô checkbox trong bản xem để đánh dấu việc đã xong, nội dung markdown tự cập nhật.</li>" +
     "<li>Dùng chế độ Chuyên nghiệp để sửa trực tiếp nội dung đã hiển thị: nhấp vào bảng để thêm/xoá/di chuyển hàng cột, nhấp vào ảnh/liên kết/khung thông báo để chỉnh sửa nhanh.</li>" +
     "<li>Dùng <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!IMPORTANT]</code>, <code>&gt; [!WARNING]</code>, hoặc <code>&gt; [!CAUTION]</code> để tạo khung thông báo chuẩn GitHub.</li>" +
@@ -96,11 +96,11 @@
     "<li>Kéo mép phải của danh sách tài liệu để nới rộng, xem được tiêu đề dài. Nhấp đúp mép để về độ rộng mặc định.</li>" +
     "<li>Tìm kiếm hỗ trợ gõ không dấu: <i>tieng viet</i> tìm được <i>tiếng Việt</i>.</li>" +
     "<li>Tài liệu đã xoá được lưu trong mục <b>Thùng rác</b> ở cuối danh sách để bạn khôi phục bất cứ lúc nào.</li>" +
-    "<li>Dữ liệu chỉ lưu trong trình duyệt này. Dùng <b>Sao lưu</b> hoặc <b>Xuất tất cả file .md (.zip)</b> (nút ⋮ cuối danh sách) để giữ bản an toàn.</li>" +
+    "<li>Dữ liệu không gian trình duyệt được lưu cục bộ trong IndexedDB. Dùng <b>Sao lưu</b> hoặc <b>Xuất tất cả file .md (.zip)</b> (nút ⋮ cuối danh sách) để giữ bản an toàn, hoặc dùng <b>Mở thư mục trên máy</b> để sửa trực tiếp trên ổ cứng.</li>" +
     "</ul>" +
-    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) là ứng dụng soạn thảo Markdown mã nguồn mở miễn phí " +
-    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>). " +
-    "Tài liệu của bạn chỉ lưu trong trình duyệt trên máy này, không gửi lên máy chủ nào.</p>" +
+    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) là ứng dụng soạn thảo Markdown mã nguồn mở miễn phí, ưu tiên lưu cục bộ " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>) — hỗ trợ cài đặt PWA trên máy tính, đồng bộ trực tiếp thư mục trên ổ cứng, soạn thảo Chuyên nghiệp (WYSIWYG), sơ đồ Mermaid và toán học KaTeX. " +
+    "Tài liệu của bạn luôn nằm trên thiết bị này (trong trình duyệt hoặc thư mục bạn chọn), không gửi lên máy chủ nào.</p>" +
     "<p class=\"about\">© 2026 MD Helper. Phát hành theo giấy phép MIT.</p>";
 
   var welcomeEn = "# Welcome to MD Helper\n\n" +
@@ -163,8 +163,43 @@
       "gs.aria": "Search all documents",
       "gs.kbdTitle": "Shortcut: / or Ctrl+Shift+F",
       "gs.results": "Search results",
-      "open.title": "Open .md files (Ctrl+O), or drop them onto the window",
+      "open.title": "Open files or a folder (Ctrl+O), or drop them onto the window",
       "open.label": "Open",
+      "open.files": "Open files…",
+      "open.folderHeading": "Open folder",
+      "open.importFolder": "Import folder…",
+      "open.importFolderHint": "Copy",
+      "open.importFolderTitle": "Copy Markdown files and subfolders into MD Helper's workspace",
+      "open.localFolder": "Open local folder…",
+      "open.localFolderHint": "Direct",
+      "open.localFolderTitle": "Open a folder directly from your device and save changes back to disk",
+      "local.badge": "Local folder · Direct save",
+      "local.badgeReadonly": "Local folder · Read-only",
+      "local.reload": "Reload folder from disk",
+      "local.close": "Close local folder",
+      "local.reopen": "Reopen \"{name}\"",
+      "local.unsupported": "Direct local folder access requires Chrome, Edge, or Brave on desktop. Use \"Import folder…\" instead.",
+      "local.opened": function (v) { return "Opened local folder \"" + v.name + "\" (" + plural(v.n, "file", "files") + ")"; },
+      "local.openedEmpty": "Opened local folder \"{name}\" (no Markdown files yet — start typing to create one)",
+      "local.reloaded": function (v) { return "Reloaded \"{name}\" (" + plural(v.n, "file", "files") + ")"; },
+      "local.closed": "Closed local folder — back to browser workspace",
+      "local.truncated": "Showing the first {max} Markdown files in this folder",
+      "local.permDenied": "Permission to access \"{name}\" was denied",
+      "local.readonlyWarn": "Opened \"{name}\" in read-only mode (write permission was not granted)",
+      "local.saved": "Saved to disk {time}",
+      "local.savedToast": "Saved to disk",
+      "local.saveFail": "Could not write to disk",
+      "local.saveFailToast": "Could not save \"{name}\" to disk. Check folder permissions.",
+      "local.opFail": "Could not update file or folder on disk",
+      "local.folderNotEmpty": "Cannot delete \"{name}\" on disk because it still contains other files",
+      "local.restoreBlocked": "Close the local folder first to restore a JSON backup into the browser workspace",
+      "local.imported": function (v) {
+        return "Imported " + plural(v.files, "file", "files") +
+          (v.folders ? " in " + plural(v.folders, "folder", "folders") : "");
+      },
+      "local.noFilesInFolder": "No supported Markdown or text files found in that folder",
+      "local.renameOk": "Renamed file to \"{name}\"",
+      "local.titlePlaceholder": "File name (press Enter to rename on disk)",
       "export.label": "Export",
       "export.html": "Web page",
       "export.copyRich": "Copy with formatting",
@@ -231,7 +266,7 @@
       "pro.imgPasteFail": "Could not read the pasted image",
       "zoom.aria": "Font size", "zoom.dec": "Smaller text", "zoom.inc": "Larger text",
       "maker": "© 2026 MD Helper · Open Source on GitHub",
-      "drop": "Drop Markdown files here to open them",
+      "drop": "Drop Markdown files or folders here to open them",
 
       "welcome": welcomeEn,
       "untitled": "Untitled",
@@ -452,8 +487,42 @@
       "gs.aria": "Tìm trong tất cả tài liệu",
       "gs.kbdTitle": "Phím tắt: / hoặc Ctrl+Shift+F",
       "gs.results": "Kết quả tìm kiếm",
-      "open.title": "Mở file .md (Ctrl+O), hoặc kéo thả file vào cửa sổ",
-      "open.label": "Mở file",
+      "open.title": "Mở file hoặc thư mục (Ctrl+O), hoặc kéo thả vào cửa sổ",
+      "open.label": "Mở",
+      "open.files": "Mở file…",
+      "open.folderHeading": "Mở thư mục",
+      "open.importFolder": "Nhập thư mục…",
+      "open.importFolderHint": "Sao chép",
+      "open.importFolderTitle": "Sao chép file Markdown và thư mục con vào bộ nhớ MD Helper",
+      "open.localFolder": "Mở thư mục trên máy…",
+      "open.localFolderHint": "Trực tiếp",
+      "open.localFolderTitle": "Mở trực tiếp thư mục trên máy và lưu thay đổi thẳng xuống ổ cứng",
+      "local.badge": "Thư mục máy · Lưu trực tiếp",
+      "local.badgeReadonly": "Thư mục máy · Chỉ đọc",
+      "local.reload": "Tải lại thư mục từ ổ cứng",
+      "local.close": "Đóng thư mục máy",
+      "local.reopen": "Mở lại \"{name}\"",
+      "local.unsupported": "Mở thư mục trực tiếp cần Chrome, Edge hoặc Brave trên máy tính. Hãy dùng \"Nhập thư mục…\" thay thế.",
+      "local.opened": "Đã mở thư mục máy \"{name}\" ({n} file)",
+      "local.openedEmpty": "Đã mở thư mục máy \"{name}\" (chưa có file Markdown — hãy gõ để tạo mới)",
+      "local.reloaded": "Đã tải lại \"{name}\" ({n} file)",
+      "local.closed": "Đã đóng thư mục máy — quay lại không gian trình duyệt",
+      "local.truncated": "Đang hiển thị {max} file Markdown đầu tiên trong thư mục này",
+      "local.permDenied": "Không có quyền truy cập thư mục \"{name}\"",
+      "local.readonlyWarn": "Đã mở \"{name}\" ở chế độ chỉ đọc (chưa có quyền ghi)",
+      "local.saved": "Đã lưu ra ổ cứng {time}",
+      "local.savedToast": "Đã lưu xuống ổ cứng",
+      "local.saveFail": "Lưu ra ổ cứng thất bại",
+      "local.saveFailToast": "Không lưu được \"{name}\" xuống ổ cứng. Hãy kiểm tra quyền thư mục.",
+      "local.opFail": "Không cập nhật được file hoặc thư mục trên ổ cứng",
+      "local.folderNotEmpty": "Không thể xoá thư mục \"{name}\" trên ổ cứng vì bên trong còn tệp khác",
+      "local.restoreBlocked": "Hãy đóng thư mục máy trước để khôi phục bản sao lưu vào trình duyệt",
+      "local.imported": function (v) {
+        return "Đã nhập " + v.files + " file" + (v.folders ? " trong " + v.folders + " thư mục" : "");
+      },
+      "local.noFilesInFolder": "Không tìm thấy file Markdown hoặc văn bản hỗ trợ nào trong thư mục đó",
+      "local.renameOk": "Đã đổi tên file thành \"{name}\"",
+      "local.titlePlaceholder": "Tên file (nhấn Enter để đổi tên trên ổ cứng)",
       "export.label": "Xuất",
       "export.html": "Trang web",
       "export.copyRich": "Sao chép có định dạng",
@@ -520,7 +589,7 @@
       "pro.imgPasteFail": "Không đọc được ảnh từ bộ nhớ tạm",
       "zoom.aria": "Cỡ chữ", "zoom.dec": "Giảm cỡ chữ", "zoom.inc": "Tăng cỡ chữ",
       "maker": "© 2026 MD Helper · Mã nguồn mở trên GitHub",
-      "drop": "Thả file markdown vào đây để mở",
+      "drop": "Thả file hoặc thư mục Markdown vào đây để mở",
 
       "welcome": welcomeVi,
       "untitled": "Không tiêu đề",
