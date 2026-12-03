@@ -1,7 +1,7 @@
 /*
- * Thống kê cho hotromd.github.io
- * - GA4 (G-701DBS4FC7) nạp trực tiếp bằng gtag.js -> KHÔNG tạo thêm tag GA4 trong GTM (sẽ bị đếm 2 lần).
- * - GTM (GTM-P73QGZML) vẫn được nạp để xác minh Search Console / dùng về sau.
+ * Analytics for mdhelper.github.io
+ * - GA4 (G-701DBS4FC7) loads directly via gtag.js (do not duplicate GA4 inside GTM).
+ * - GTM (GTM-P73QGZML) is kept for Search Console verification and future tags.
  */
 (function () {
     var GA_ID = 'G-701DBS4FC7';
@@ -11,7 +11,7 @@
     function gtag() { window.dataLayer.push(arguments); }
     window.gtag = gtag;
 
-    // Không đo khi chạy localhost hoặc mở file trực tiếp
+    // Skip tracking on localhost or direct file:// opens
     if (/^(localhost|127\.0\.0\.1|)$/.test(location.hostname)) return;
 
     function loadScript(src) {
@@ -21,7 +21,7 @@
         document.head.appendChild(s);
     }
 
-    // GA4 (tự gửi page_view; click link ra ngoài do Enhanced Measurement đo)
+    // GA4 (auto page_view; outbound clicks handled by Enhanced Measurement)
     loadScript('https://www.googletagmanager.com/gtag/js?id=' + GA_ID);
     gtag('js', new Date());
     gtag('config', GA_ID);
@@ -30,8 +30,7 @@
     window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
     loadScript('https://www.googletagmanager.com/gtm.js?id=' + GTM_ID);
 
-    // Đo nút bấm. Chỉ lấy nhãn từ aria-label/title/id, KHÔNG lấy chữ hiển thị
-    // (có thể chứa tên tài liệu người dùng).
+    // Track button interactions using only aria-label/title/id (never user document text).
     document.addEventListener('click', function (e) {
         var el = e.target.closest && e.target.closest('button');
         if (!el) return;

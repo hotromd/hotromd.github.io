@@ -36,7 +36,7 @@
     "<dt><kbd>Esc</kbd> then <kbd>Tab</kbd></dt><dd>Leave the editor with the keyboard</dd>" +
     "</dl></section></div>" +
     "<h3>Tips</h3><ul class=\"tips\">" +
-    "<li>Drop one or more <code>.md</code> files onto the window to open them.</li>" +
+    "<li>Use <b>Open</b> to open individual files, <b>Import folder</b> (copy into browser workspace), or <b>Open local folder</b> (edit &amp; save directly to disk on Chrome/Edge). You can also drop <code>.md</code> files or folders onto the window.</li>" +
     "<li>Click a checkbox in the preview to tick a task; the Markdown updates itself.</li>" +
     "<li>Use Pro mode to edit the rendered document directly with rich-text tools, including interactive table row/column controls, callouts, and links/images.</li>" +
     "<li>Use <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!IMPORTANT]</code>, <code>&gt; [!WARNING]</code>, or <code>&gt; [!CAUTION]</code> for GitHub-style alert callouts.</li>" +
@@ -50,12 +50,12 @@
     "<li>Drag the right edge of the document list to widen it and read long titles. Double-click the edge to reset.</li>" +
     "<li>Search ignores accents, so plain letters also find accented text (e.g. <i>tieng viet</i> finds <i>tiếng Việt</i>).</li>" +
     "<li>Deleted documents are kept in the <b>Trash</b> at the bottom of the list so you can restore them anytime.</li>" +
-    "<li>Data is stored only in this browser. Use <b>Back up</b> or <b>Export all as Markdown (.zip)</b> (the ⋮ button below the list) to keep a safe copy.</li>" +
+    "<li>Browser workspace data is stored locally in IndexedDB. Use <b>Back up</b> or <b>Export all as Markdown (.zip)</b> (the ⋮ button below the list) to keep a safe copy, or use <b>Open local folder</b> to edit files directly on disk.</li>" +
     "</ul>" +
-    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://hotromd.github.io/\">hotromd.github.io</a>) is a product of " +
-    "<a href=\"https://hotroso.github.io/\" target=\"_blank\" rel=\"noopener\">Hỗ Trợ Giải Pháp Số</a> (hotroso.github.io). " +
-    "Your documents stay in this browser on this device and are never sent to a server.</p>" +
-    "<p class=\"about\">© 2026 Hỗ Trợ Giải Pháp Số. All rights reserved.</p>";
+    "<h3>About</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) is a free, open-source, local-first Markdown workspace " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>) — installable as an offline desktop PWA with direct local folder sync, Pro WYSIWYG editing, Mermaid diagrams, and KaTeX math. " +
+    "Your documents stay on your device (in this browser or your chosen local folder) and are never sent to a server.</p>" +
+    "<p class=\"about\">© 2026 MD Helper. Released under the MIT License.</p>";
 
   var helpVi =
     '<div class="help-cols">' +
@@ -82,7 +82,7 @@
     "<dt><kbd>Esc</kbd> rồi <kbd>Tab</kbd></dt><dd>Rời ô soạn thảo bằng bàn phím</dd>" +
     "</dl></section></div>" +
     "<h3>Mẹo</h3><ul class=\"tips\">" +
-    "<li>Kéo thả một hoặc nhiều file <code>.md</code> vào cửa sổ để mở.</li>" +
+    "<li>Dùng nút <b>Mở</b> để mở từng file, <b>Nhập thư mục</b> (sao chép vào không gian trình duyệt), hoặc <b>Mở thư mục trên máy</b> (sửa &amp; lưu trực tiếp xuống ổ cứng trên Chrome/Edge). Bạn cũng có thể kéo thả file <code>.md</code> hoặc cả thư mục vào cửa sổ.</li>" +
     "<li>Nhấp ô checkbox trong bản xem để đánh dấu việc đã xong, nội dung markdown tự cập nhật.</li>" +
     "<li>Dùng chế độ Chuyên nghiệp để sửa trực tiếp nội dung đã hiển thị: nhấp vào bảng để thêm/xoá/di chuyển hàng cột, nhấp vào ảnh/liên kết/khung thông báo để chỉnh sửa nhanh.</li>" +
     "<li>Dùng <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!IMPORTANT]</code>, <code>&gt; [!WARNING]</code>, hoặc <code>&gt; [!CAUTION]</code> để tạo khung thông báo chuẩn GitHub.</li>" +
@@ -96,15 +96,15 @@
     "<li>Kéo mép phải của danh sách tài liệu để nới rộng, xem được tiêu đề dài. Nhấp đúp mép để về độ rộng mặc định.</li>" +
     "<li>Tìm kiếm hỗ trợ gõ không dấu: <i>tieng viet</i> tìm được <i>tiếng Việt</i>.</li>" +
     "<li>Tài liệu đã xoá được lưu trong mục <b>Thùng rác</b> ở cuối danh sách để bạn khôi phục bất cứ lúc nào.</li>" +
-    "<li>Dữ liệu chỉ lưu trong trình duyệt này. Dùng <b>Sao lưu</b> hoặc <b>Xuất tất cả file .md (.zip)</b> (nút ⋮ cuối danh sách) để giữ bản an toàn.</li>" +
+    "<li>Dữ liệu không gian trình duyệt được lưu cục bộ trong IndexedDB. Dùng <b>Sao lưu</b> hoặc <b>Xuất tất cả file .md (.zip)</b> (nút ⋮ cuối danh sách) để giữ bản an toàn, hoặc dùng <b>Mở thư mục trên máy</b> để sửa trực tiếp trên ổ cứng.</li>" +
     "</ul>" +
-    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://hotromd.github.io/\">hotromd.github.io</a>) là một sản phẩm của " +
-    "<a href=\"https://hotroso.github.io/\" target=\"_blank\" rel=\"noopener\">Hỗ Trợ Giải Pháp Số</a> (hotroso.github.io). " +
-    "Tài liệu của bạn chỉ lưu trong trình duyệt trên máy này, không gửi lên máy chủ nào.</p>" +
-    "<p class=\"about\">© 2026 Hỗ Trợ Giải Pháp Số. Bảo lưu mọi quyền.</p>";
+    "<h3>Giới thiệu</h3><p class=\"about\"><b>MD Helper</b> (<a href=\"https://mdhelper.github.io/\">mdhelper.github.io</a>) là ứng dụng soạn thảo Markdown mã nguồn mở miễn phí, ưu tiên lưu cục bộ " +
+    "(<a href=\"https://github.com/mdhelper\" target=\"_blank\" rel=\"noopener\">github.com/mdhelper</a>) — hỗ trợ cài đặt PWA trên máy tính, đồng bộ trực tiếp thư mục trên ổ cứng, soạn thảo Chuyên nghiệp (WYSIWYG), sơ đồ Mermaid và toán học KaTeX. " +
+    "Tài liệu của bạn luôn nằm trên thiết bị này (trong trình duyệt hoặc thư mục bạn chọn), không gửi lên máy chủ nào.</p>" +
+    "<p class=\"about\">© 2026 MD Helper. Phát hành theo giấy phép MIT.</p>";
 
   var welcomeEn = "# Welcome to MD Helper\n\n" +
-    "> A product of [Hỗ Trợ Giải Pháp Số](https://hotroso.github.io/) (hotroso.github.io). All rights reserved. " +
+    "> Free, open-source Markdown editor ([mdhelper.github.io](https://mdhelper.github.io/) · [GitHub](https://github.com/mdhelper)). " +
     "Your documents are stored only in this browser.\n\n" +
     "Paste or type Markdown on the left; the preview appears on the right.\n\n" +
     "## Highlights\n\n" +
@@ -116,7 +116,7 @@
     "- [x] Drop `.md` files onto the window to open them\n" +
     "- [ ] Click this box in the preview to tick it\n\n" +
     "> [!TIP]\n" +
-    "> Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` for callout blocks, and `$E = mc^2$` for LaTeX math!\n\n" +
+    "> Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` for callout blocks, and `$E = mc^2$` ($E = mc^2$) for LaTeX math!\n\n" +
     "## Diagrams\n\n" +
     "```mermaid\nflowchart LR\n  A[Write Markdown] --> B[Preview]\n  B --> C{Share}\n  C --> D[Word / PDF / HTML]\n  C --> E[Copy with formatting]\n```\n\n" +
     "## Export\n\n" +
@@ -125,7 +125,7 @@
     "> Press `Ctrl+/` to see every shortcut.\n";
 
   var welcomeVi = "# Chào mừng đến MD Helper\n\n" +
-    "> Một sản phẩm của [Hỗ Trợ Giải Pháp Số](https://hotroso.github.io/) (hotroso.github.io). Bảo lưu mọi quyền. " +
+    "> Ứng dụng soạn thảo Markdown mã nguồn mở miễn phí ([mdhelper.github.io](https://mdhelper.github.io/) · [GitHub](https://github.com/mdhelper)). " +
     "Tài liệu chỉ lưu trong trình duyệt trên máy bạn.\n\n" +
     "Dán hoặc gõ markdown vào khung bên trái, bản xem trước hiện bên phải.\n\n" +
     "## Có gì\n\n" +
@@ -137,7 +137,7 @@
     "- [x] Kéo thả file `.md` vào cửa sổ để mở\n" +
     "- [ ] Nhấp vào ô này trong bản xem để đánh dấu xong\n\n" +
     "> [!TIP]\n" +
-    "> Dùng `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, hoặc `[!CAUTION]` để tạo khung lưu ý, và `$E = mc^2$` cho công thức toán học!\n\n" +
+    "> Dùng `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, hoặc `[!CAUTION]` để tạo khung lưu ý, và `$E = mc^2$` ($E = mc^2$) cho công thức toán học!\n\n" +
     "## Sơ đồ\n\n" +
     "```mermaid\nflowchart LR\n  A[Viết Markdown] --> B[Xem trước]\n  B --> C{Chia sẻ}\n  C --> D[Word / PDF / HTML]\n  C --> E[Sao chép có định dạng]\n```\n\n" +
     "## Xuất file\n\n" +
@@ -151,7 +151,7 @@
       "lang.switch": "Language: English. Click to switch to Tiếng Việt",
       "lang.switched": "Language: English",
       "app.name": "MD Helper",
-      "brand.title": "MD Helper - a product of Hỗ Trợ Giải Pháp Số",
+      "brand.title": "MD Helper - Local-first Markdown editor in your browser",
       "sidebar.toggle": "Show/hide document list (Ctrl+\\)",
       "sidebar.toggleAria": "Show/hide document list",
       "mode.aria": "Display mode",
@@ -163,8 +163,43 @@
       "gs.aria": "Search all documents",
       "gs.kbdTitle": "Shortcut: / or Ctrl+Shift+F",
       "gs.results": "Search results",
-      "open.title": "Open .md files (Ctrl+O), or drop them onto the window",
+      "open.title": "Open files or a folder (Ctrl+O), or drop them onto the window",
       "open.label": "Open",
+      "open.files": "Open files…",
+      "open.folderHeading": "Open folder",
+      "open.importFolder": "Import folder…",
+      "open.importFolderHint": "Copy",
+      "open.importFolderTitle": "Copy Markdown files and subfolders into MD Helper's workspace",
+      "open.localFolder": "Open local folder…",
+      "open.localFolderHint": "Direct",
+      "open.localFolderTitle": "Open a folder directly from your device and save changes back to disk",
+      "local.badge": "Local folder · Direct save",
+      "local.badgeReadonly": "Local folder · Read-only",
+      "local.reload": "Reload folder from disk",
+      "local.close": "Close local folder",
+      "local.reopen": "Reopen \"{name}\"",
+      "local.unsupported": "Direct local folder access requires Chrome, Edge, or Brave on desktop. Use \"Import folder…\" instead.",
+      "local.opened": function (v) { return "Opened local folder \"" + v.name + "\" (" + plural(v.n, "file", "files") + ")"; },
+      "local.openedEmpty": "Opened local folder \"{name}\" (no Markdown files yet — start typing to create one)",
+      "local.reloaded": function (v) { return "Reloaded \"{name}\" (" + plural(v.n, "file", "files") + ")"; },
+      "local.closed": "Closed local folder — back to browser workspace",
+      "local.truncated": "Showing the first {max} Markdown files in this folder",
+      "local.permDenied": "Permission to access \"{name}\" was denied",
+      "local.readonlyWarn": "Opened \"{name}\" in read-only mode (write permission was not granted)",
+      "local.saved": "Saved to disk {time}",
+      "local.savedToast": "Saved to disk",
+      "local.saveFail": "Could not write to disk",
+      "local.saveFailToast": "Could not save \"{name}\" to disk. Check folder permissions.",
+      "local.opFail": "Could not update file or folder on disk",
+      "local.folderNotEmpty": "Cannot delete \"{name}\" on disk because it still contains other files",
+      "local.restoreBlocked": "Close the local folder first to restore a JSON backup into the browser workspace",
+      "local.imported": function (v) {
+        return "Imported " + plural(v.files, "file", "files") +
+          (v.folders ? " in " + plural(v.folders, "folder", "folders") : "");
+      },
+      "local.noFilesInFolder": "No supported Markdown or text files found in that folder",
+      "local.renameOk": "Renamed file to \"{name}\"",
+      "local.titlePlaceholder": "File name (press Enter to rename on disk)",
       "export.label": "Export",
       "export.html": "Web page",
       "export.copyRich": "Copy with formatting",
@@ -225,9 +260,13 @@
       "pro.tableCell": "Cell",
       "pro.invalidTableSize": "Choose a whole number within the allowed table size.",
       "pro.invalidUrl": "Use an http, https, or mailto URL.",
+      "pro.imgPasted": "Image pasted ({size})",
+      "pro.imgPastedCompressed": "Image pasted (optimized {from} → {to})",
+      "pro.imgTooLarge": "Image is too large ({size}; max {max}). Resize it or insert via URL.",
+      "pro.imgPasteFail": "Could not read the pasted image",
       "zoom.aria": "Font size", "zoom.dec": "Smaller text", "zoom.inc": "Larger text",
-      "maker": "© 2026 · A product of Hỗ Trợ Giải Pháp Số (hotroso.github.io). All rights reserved.",
-      "drop": "Drop Markdown files here to open them",
+      "maker": "© 2026 MD Helper · Open Source on GitHub",
+      "drop": "Drop Markdown files or folders here to open them",
 
       "welcome": welcomeEn,
       "untitled": "Untitled",
@@ -242,6 +281,22 @@
       "mermaid.error": "Mermaid diagram error: {msg}",
       "mermaid.drawing": "Drawing diagram…",
       "mermaid.alt": "Mermaid diagram",
+      "mermaid.actions": "Diagram actions",
+      "mermaid.zoom": "Zoom diagram",
+      "mermaid.openTab": "Open in new tab",
+      "mermaid.zoomIn": "Zoom in (+)",
+      "mermaid.zoomOut": "Zoom out (−)",
+      "mermaid.zoomReset": "Actual size (100%)",
+      "mermaid.fit": "Fit to screen (0)",
+      "mermaid.downloadPng": "Download PNG",
+      "mermaid.downloadFail": "Could not export diagram image",
+      "mermaid.popupBlocked": "Pop-up blocked — allow pop-ups to open the diagram in a new tab",
+      "mermaid.hint": "Scroll to zoom · Drag to pan · Double-click to toggle zoom · Esc to close",
+      "mermaid.edit": "Edit diagram",
+      "mermaid.editHeading": "Edit Mermaid diagram",
+      "mermaid.save": "Apply",
+      "mermaid.cancel": "Cancel",
+      "mermaid.delete": "Delete diagram",
       "copy": "Copy",
       "copied": "Copied ✓",
       "copyFail": "Could not copy",
@@ -394,8 +449,25 @@
       "pmb.openLink": "Open",
       "pmb.editLink": "Edit URL",
       "pmb.unlink": "Unlink",
-      "pmb.editImg": "Edit image",
-      "pmb.delImg": "Delete image"
+      "pmb.editImg": "Edit URL",
+      "pmb.cropImg": "Crop / Rotate",
+      "pmb.delImg": "Delete image",
+      "ie.heading": "Edit image",
+      "ie.rotLeft": "Rotate left 90°",
+      "ie.rotRight": "Rotate right 90°",
+      "ie.flipH": "Flip horizontal",
+      "ie.flipV": "Flip vertical",
+      "ie.ratio": "Crop aspect ratio",
+      "ie.free": "Free",
+      "ie.width": "Width (px)",
+      "ie.height": "Height (px)",
+      "ie.lockRatio": "Lock aspect ratio",
+      "ie.reset": "Reset",
+      "ie.hint": "Drag corners or edges to crop",
+      "ie.gifWarn": "Note: saving a GIF here converts it to a static image.",
+      "ie.corsBlocked": "This external image blocks browser editing (CORS). Copy & paste the image directly to edit it.",
+      "ie.saved": "Image updated ({w}×{h} · {size})",
+      "ie.fail": "Could not edit this image"
     },
 
     vi: {
@@ -403,7 +475,7 @@
       "lang.switch": "Ngôn ngữ: Tiếng Việt. Nhấp để chuyển sang English",
       "lang.switched": "Ngôn ngữ: Tiếng Việt",
       "app.name": "MD Helper",
-      "brand.title": "MD Helper - một sản phẩm của Hỗ Trợ Giải Pháp Số",
+      "brand.title": "MD Helper - Trình soạn thảo Markdown chạy ngay trong trình duyệt",
       "sidebar.toggle": "Ẩn/hiện danh sách tài liệu (Ctrl+\\)",
       "sidebar.toggleAria": "Ẩn/hiện danh sách tài liệu",
       "mode.aria": "Chế độ hiển thị",
@@ -415,8 +487,42 @@
       "gs.aria": "Tìm trong tất cả tài liệu",
       "gs.kbdTitle": "Phím tắt: / hoặc Ctrl+Shift+F",
       "gs.results": "Kết quả tìm kiếm",
-      "open.title": "Mở file .md (Ctrl+O), hoặc kéo thả file vào cửa sổ",
-      "open.label": "Mở file",
+      "open.title": "Mở file hoặc thư mục (Ctrl+O), hoặc kéo thả vào cửa sổ",
+      "open.label": "Mở",
+      "open.files": "Mở file…",
+      "open.folderHeading": "Mở thư mục",
+      "open.importFolder": "Nhập thư mục…",
+      "open.importFolderHint": "Sao chép",
+      "open.importFolderTitle": "Sao chép file Markdown và thư mục con vào bộ nhớ MD Helper",
+      "open.localFolder": "Mở thư mục trên máy…",
+      "open.localFolderHint": "Trực tiếp",
+      "open.localFolderTitle": "Mở trực tiếp thư mục trên máy và lưu thay đổi thẳng xuống ổ cứng",
+      "local.badge": "Thư mục máy · Lưu trực tiếp",
+      "local.badgeReadonly": "Thư mục máy · Chỉ đọc",
+      "local.reload": "Tải lại thư mục từ ổ cứng",
+      "local.close": "Đóng thư mục máy",
+      "local.reopen": "Mở lại \"{name}\"",
+      "local.unsupported": "Mở thư mục trực tiếp cần Chrome, Edge hoặc Brave trên máy tính. Hãy dùng \"Nhập thư mục…\" thay thế.",
+      "local.opened": "Đã mở thư mục máy \"{name}\" ({n} file)",
+      "local.openedEmpty": "Đã mở thư mục máy \"{name}\" (chưa có file Markdown — hãy gõ để tạo mới)",
+      "local.reloaded": "Đã tải lại \"{name}\" ({n} file)",
+      "local.closed": "Đã đóng thư mục máy — quay lại không gian trình duyệt",
+      "local.truncated": "Đang hiển thị {max} file Markdown đầu tiên trong thư mục này",
+      "local.permDenied": "Không có quyền truy cập thư mục \"{name}\"",
+      "local.readonlyWarn": "Đã mở \"{name}\" ở chế độ chỉ đọc (chưa có quyền ghi)",
+      "local.saved": "Đã lưu ra ổ cứng {time}",
+      "local.savedToast": "Đã lưu xuống ổ cứng",
+      "local.saveFail": "Lưu ra ổ cứng thất bại",
+      "local.saveFailToast": "Không lưu được \"{name}\" xuống ổ cứng. Hãy kiểm tra quyền thư mục.",
+      "local.opFail": "Không cập nhật được file hoặc thư mục trên ổ cứng",
+      "local.folderNotEmpty": "Không thể xoá thư mục \"{name}\" trên ổ cứng vì bên trong còn tệp khác",
+      "local.restoreBlocked": "Hãy đóng thư mục máy trước để khôi phục bản sao lưu vào trình duyệt",
+      "local.imported": function (v) {
+        return "Đã nhập " + v.files + " file" + (v.folders ? " trong " + v.folders + " thư mục" : "");
+      },
+      "local.noFilesInFolder": "Không tìm thấy file Markdown hoặc văn bản hỗ trợ nào trong thư mục đó",
+      "local.renameOk": "Đã đổi tên file thành \"{name}\"",
+      "local.titlePlaceholder": "Tên file (nhấn Enter để đổi tên trên ổ cứng)",
       "export.label": "Xuất",
       "export.html": "Trang web",
       "export.copyRich": "Sao chép có định dạng",
@@ -477,9 +583,13 @@
       "pro.tableCell": "Ô",
       "pro.invalidTableSize": "Hãy chọn số nguyên trong giới hạn kích thước bảng.",
       "pro.invalidUrl": "Hãy dùng địa chỉ http, https hoặc mailto.",
+      "pro.imgPasted": "Đã dán ảnh ({size})",
+      "pro.imgPastedCompressed": "Đã dán ảnh (tối ưu {from} → {to})",
+      "pro.imgTooLarge": "Ảnh quá lớn ({size}, tối đa {max}). Hãy thu nhỏ hoặc chèn bằng URL.",
+      "pro.imgPasteFail": "Không đọc được ảnh từ bộ nhớ tạm",
       "zoom.aria": "Cỡ chữ", "zoom.dec": "Giảm cỡ chữ", "zoom.inc": "Tăng cỡ chữ",
-      "maker": "© 2026 · Một sản phẩm của Hỗ Trợ Giải Pháp Số (hotroso.github.io). Bảo lưu mọi quyền.",
-      "drop": "Thả file markdown vào đây để mở",
+      "maker": "© 2026 MD Helper · Mã nguồn mở trên GitHub",
+      "drop": "Thả file hoặc thư mục Markdown vào đây để mở",
 
       "welcome": welcomeVi,
       "untitled": "Không tiêu đề",
@@ -494,6 +604,22 @@
       "mermaid.error": "Lỗi sơ đồ Mermaid: {msg}",
       "mermaid.drawing": "Đang vẽ sơ đồ…",
       "mermaid.alt": "Sơ đồ Mermaid",
+      "mermaid.actions": "Thao tác sơ đồ",
+      "mermaid.zoom": "Phóng to sơ đồ",
+      "mermaid.openTab": "Mở sang tab mới",
+      "mermaid.zoomIn": "Phóng to (+)",
+      "mermaid.zoomOut": "Thu nhỏ (−)",
+      "mermaid.zoomReset": "Kích thước thật (100%)",
+      "mermaid.fit": "Vừa khung hình (0)",
+      "mermaid.downloadPng": "Tải ảnh PNG",
+      "mermaid.downloadFail": "Không thể xuất ảnh sơ đồ",
+      "mermaid.popupBlocked": "Trình duyệt chặn mở tab mới — hãy cho phép cửa sổ bật lên",
+      "mermaid.hint": "Cuộn để phóng to/thu nhỏ · Kéo để di chuyển · Nhấp đúp để phóng to · Esc để đóng",
+      "mermaid.edit": "Sửa sơ đồ",
+      "mermaid.editHeading": "Chỉnh sửa sơ đồ Mermaid",
+      "mermaid.save": "Áp dụng",
+      "mermaid.cancel": "Huỷ",
+      "mermaid.delete": "Xoá sơ đồ",
       "copy": "Sao chép",
       "copied": "Đã chép ✓",
       "copyFail": "Không sao chép được",
@@ -646,8 +772,25 @@
       "pmb.openLink": "Mở",
       "pmb.editLink": "Sửa liên kết",
       "pmb.unlink": "Bỏ liên kết",
-      "pmb.editImg": "Sửa ảnh",
-      "pmb.delImg": "Xoá ảnh"
+      "pmb.editImg": "Sửa URL",
+      "pmb.cropImg": "Cắt / Xoay",
+      "pmb.delImg": "Xoá ảnh",
+      "ie.heading": "Chỉnh sửa ảnh",
+      "ie.rotLeft": "Xoay trái 90°",
+      "ie.rotRight": "Xoay phải 90°",
+      "ie.flipH": "Lật ngang",
+      "ie.flipV": "Lật dọc",
+      "ie.ratio": "Tỷ lệ cắt",
+      "ie.free": "Tự do",
+      "ie.width": "Chiều rộng (px)",
+      "ie.height": "Chiều cao (px)",
+      "ie.lockRatio": "Khoá tỷ lệ khung hình",
+      "ie.reset": "Đặt lại",
+      "ie.hint": "Kéo các góc hoặc cạnh để cắt ảnh",
+      "ie.gifWarn": "Lưu ý: lưu ảnh GIF tại đây sẽ chuyển thành ảnh tĩnh.",
+      "ie.corsBlocked": "Ảnh từ đường dẫn ngoài này bị chặn chỉnh sửa bởi CORS. Hãy sao chép và dán trực tiếp ảnh để chỉnh sửa.",
+      "ie.saved": "Đã cập nhật ảnh ({w}×{h} · {size})",
+      "ie.fail": "Không thể chỉnh sửa ảnh này"
     }
   };
 

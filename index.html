@@ -4,32 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MD Helper - Read and write Markdown in your browser</title>
-<meta name="description" content="MD Helper: read, write and export Markdown right in your browser. Live preview, outline, Mermaid diagrams, code highlighting, folders, search, export to Word/PDF/HTML. Your data stays on your device. A product of Hỗ Trợ Giải Pháp Số.">
-<meta name="author" content="Hỗ Trợ Giải Pháp Số">
-<meta name="copyright" content="© 2026 Hỗ Trợ Giải Pháp Số (hotroso.github.io). All rights reserved.">
+<meta name="description" content="MD Helper: free, local-first Markdown editor, reader and exporter right in your browser or desktop PWA. Live preview, Pro WYSIWYG mode, folder import &amp; direct local folder sync, Mermaid diagrams, KaTeX math, GitHub alerts, and Word/PDF/HTML/ZIP export. Your data stays on your device.">
+<meta name="author" content="MD Helper">
+<meta name="copyright" content="© 2026 MD Helper (mdhelper.github.io). All rights reserved.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   "name": "MD Helper",
-  "url": "https://hotromd.github.io/",
+  "url": "https://mdhelper.github.io/",
   "applicationCategory": "ProductivityApplication",
   "operatingSystem": "Web",
-  "inLanguage": ["vi", "en"],
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "VND" },
-  "author": { "@type": "Organization", "name": "Hỗ Trợ Giải Pháp Số", "url": "https://hotroso.github.io/" },
-  "publisher": { "@type": "Organization", "name": "Hỗ Trợ Giải Pháp Số", "url": "https://hotroso.github.io/" },
-  "copyrightHolder": { "@type": "Organization", "name": "Hỗ Trợ Giải Pháp Số", "url": "https://hotroso.github.io/" },
+  "inLanguage": ["en", "vi"],
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Organization", "name": "MD Helper", "url": "https://github.com/mdhelper" },
+  "publisher": { "@type": "Organization", "name": "MD Helper", "url": "https://mdhelper.github.io/" },
+  "copyrightHolder": { "@type": "Organization", "name": "MD Helper", "url": "https://mdhelper.github.io/" },
   "copyrightYear": 2026
 }
 </script>
 <meta name="theme-color" content="#0969da">
-<link rel="canonical" href="https://hotromd.github.io/">
+<link rel="canonical" href="https://mdhelper.github.io/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MD Helper">
 <meta property="og:title" content="MD Helper - Read and write Markdown in your browser">
-<meta property="og:description" content="Read, write and export Markdown right in your browser. A product of Hỗ Trợ Giải Pháp Số (hotroso.github.io).">
-<meta property="og:url" content="https://hotromd.github.io/">
+<meta property="og:description" content="Free, local-first Markdown editor, reader and exporter right in your browser or desktop PWA — Pro WYSIWYG mode, folder import &amp; direct local folder sync, Mermaid, KaTeX, and Word/PDF/HTML/ZIP export.">
+<meta property="og:url" content="https://mdhelper.github.io/">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="vi_VN">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -96,6 +96,15 @@
   <symbol id="i-math" viewBox="0 0 24 24"><path d="M18 4H6l6 8-6 8h12"/></symbol>
   <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+  <symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
+  <symbol id="i-flip-h" viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 5 5 5V7zM16 7l5 5-5 5V7z"/></symbol>
+  <symbol id="i-flip-v" viewBox="0 0 24 24"><path d="M3 12h18M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z"/></symbol>
 </svg>
 
 <header class="bar">
@@ -103,7 +112,7 @@
     title="Show/hide document list (Ctrl+\)" aria-label="Show/hide document list">
     <svg class="i"><use href="#i-menu"/></svg>
   </button>
-  <a class="brand" href="https://hotromd.github.io/" data-i18n-title="brand.title" title="MD Helper - a product of Hỗ Trợ Giải Pháp Số">
+  <a class="brand" href="https://mdhelper.github.io/" data-i18n-title="brand.title" title="MD Helper - Local-first Markdown editor in your browser">
     <img src="favicon.svg" alt="" width="22" height="22"><span><b>MD</b> Helper</span>
   </a>
 
@@ -125,10 +134,41 @@
   </div>
 
   <div class="actions">
-    <button id="btn-open" class="btn" data-i18n-title="open.title" title="Open .md files (Ctrl+O), or drop them onto the window">
-      <svg class="i"><use href="#i-upload"/></svg><span class="lbl" data-i18n="open.label">Open</span>
-    </button>
-    <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+    <div class="menu-wrap">
+      <button id="btn-open" class="btn" data-i18n-title="open.title" title="Open files or a folder (Ctrl+O), or drop them onto the window"
+        aria-haspopup="menu" aria-expanded="false" aria-controls="menu-open">
+        <svg class="i"><use href="#i-upload"/></svg><span class="lbl" data-i18n="open.label">Open</span><svg class="i i-sm"><use href="#i-chevron"/></svg>
+      </button>
+      <div id="menu-open" class="menu menu-open" role="menu" hidden>
+        <button role="menuitem" data-action="open-files">
+          <span class="mi-label"><svg class="i"><use href="#i-file"/></svg><span data-i18n="open.files">Open files…</span></span>
+          <small>Ctrl+O</small>
+        </button>
+        <div class="menu-sep" role="separator"></div>
+        <div class="menu-label" data-i18n="open.folderHeading">Open folder</div>
+        <button role="menuitem" data-action="import-folder" data-i18n-title="open.importFolderTitle" title="Copy Markdown files and subfolders into MD Helper's browser workspace">
+          <span class="mi-label"><svg class="i"><use href="#i-folder-plus"/></svg><span data-i18n="open.importFolder">Import folder…</span></span>
+          <small data-i18n="open.importFolderHint">Copy</small>
+        </button>
+        <button id="mi-local-folder" role="menuitem" data-action="open-local-folder" data-i18n-title="open.localFolderTitle" title="Open a folder directly from your computer and save changes back to disk">
+          <span class="mi-label"><svg class="i"><use href="#i-folder"/></svg><span data-i18n="open.localFolder">Open local folder…</span></span>
+          <small data-i18n="open.localFolderHint">Direct</small>
+        </button>
+        <div id="sep-local-recent" class="menu-sep" role="separator" hidden></div>
+        <button id="mi-reopen-local" role="menuitem" data-action="reopen-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-restore"/></svg><span id="mi-reopen-local-label"></span></span>
+        </button>
+        <div id="sep-local-active" class="menu-sep" role="separator" hidden></div>
+        <button id="mi-reload-local" role="menuitem" data-action="reload-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-sync"/></svg><span data-i18n="local.reload">Reload folder from disk</span></span>
+        </button>
+        <button id="mi-close-local" role="menuitem" data-action="close-local-folder" hidden>
+          <span class="mi-label"><svg class="i"><use href="#i-x"/></svg><span data-i18n="local.close">Close local folder</span></span>
+        </button>
+      </div>
+    </div>
+    <input id="file-input" type="file" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" multiple hidden>
+    <input id="folder-input" type="file" webkitdirectory directory multiple hidden>
 
     <div class="menu-wrap">
       <button id="btn-export" class="btn btn-primary" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-export">
@@ -160,6 +200,32 @@
 
 <div class="layout">
   <aside id="sidebar" class="sidebar" data-i18n-aria="sidebar.aria" aria-label="Documents">
+    <div id="local-bar" class="local-bar" hidden>
+      <div class="local-bar-info">
+        <svg class="i fi"><use href="#i-folder"/></svg>
+        <div class="local-bar-text">
+          <span id="local-bar-name" class="local-bar-name"></span>
+          <span id="local-bar-sub" class="local-bar-sub" data-i18n="local.badge">Local folder · Direct save</span>
+        </div>
+      </div>
+      <div class="local-bar-actions">
+        <button id="btn-local-reload" type="button" class="icon-btn" data-i18n-title="local.reload" data-i18n-aria="local.reload" title="Reload folder from disk" aria-label="Reload folder from disk">
+          <svg class="i"><use href="#i-sync"/></svg>
+        </button>
+        <button id="btn-local-close" type="button" class="icon-btn" data-i18n-title="local.close" data-i18n-aria="local.close" title="Close local folder" aria-label="Close local folder">
+          <svg class="i"><use href="#i-x"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="local-reopen-bar" class="local-reopen-bar" hidden>
+      <button id="btn-local-reopen" type="button" class="local-reopen-btn">
+        <svg class="i fi"><use href="#i-folder"/></svg>
+        <span id="local-reopen-label"></span>
+      </button>
+      <button id="btn-local-reopen-dismiss" type="button" class="icon-btn" data-i18n-title="close" data-i18n-aria="close" title="Close" aria-label="Close">
+        <svg class="i"><use href="#i-x"/></svg>
+      </button>
+    </div>
     <div class="sidebar-top">
       <div class="new-row">
         <button id="btn-new" class="btn btn-primary btn-block" data-i18n-title="new.title" title="New document (Alt+N)">
@@ -396,7 +462,7 @@
         <span id="font-size">100%</span>
         <button id="font-inc" data-i18n-title="zoom.inc" data-i18n-aria="zoom.inc" title="Larger text" aria-label="Larger text">A+</button>
       </span>
-      <a class="sb-maker" href="https://hotroso.github.io/" target="_blank" rel="noopener" title="Hỗ Trợ Giải Pháp Số (hotroso.github.io)" data-i18n="maker">© 2026 · A product of Hỗ Trợ Giải Pháp Số (hotroso.github.io). All rights reserved.</a>
+      <a class="sb-maker" href="https://github.com/mdhelper" target="_blank" rel="noopener" title="MD Helper on GitHub" data-i18n="maker">© 2026 MD Helper · Open Source on GitHub</a>
     </footer>
   </div>
 </div>
@@ -414,8 +480,125 @@
   <div class="dialog-body" data-i18n-html="help.body"></div>
 </dialog>
 
+<dialog id="mermaid-lightbox" class="mermaid-lightbox" aria-labelledby="mlb-title">
+  <div class="mlb-shell">
+    <header class="mlb-head">
+      <h2 id="mlb-title" class="mlb-title" data-i18n="mermaid.alt">Mermaid diagram</h2>
+      <div class="mlb-controls" role="toolbar" data-i18n-aria="mermaid.actions" aria-label="Diagram actions">
+        <button id="mlb-zoom-out" type="button" class="icon-btn" data-i18n-title="mermaid.zoomOut" data-i18n-aria="mermaid.zoomOut" title="Zoom out (−)" aria-label="Zoom out">
+          <svg class="i"><use href="#i-zoom-out"/></svg>
+        </button>
+        <button id="mlb-zoom-pct" type="button" class="mlb-pct" data-i18n-title="mermaid.zoomReset" title="Actual size (100%)">100%</button>
+        <button id="mlb-zoom-in" type="button" class="icon-btn" data-i18n-title="mermaid.zoomIn" data-i18n-aria="mermaid.zoomIn" title="Zoom in (+)" aria-label="Zoom in">
+          <svg class="i"><use href="#i-zoom-in"/></svg>
+        </button>
+        <button id="mlb-fit" type="button" class="icon-btn" data-i18n-title="mermaid.fit" data-i18n-aria="mermaid.fit" title="Fit to screen (0)" aria-label="Fit to screen">
+          <svg class="i"><use href="#i-fit"/></svg>
+        </button>
+        <span class="mlb-sep" aria-hidden="true"></span>
+        <button id="mlb-open-tab" type="button" class="btn btn-ghost btn-small" data-i18n-title="mermaid.openTab" title="Open image in new tab">
+          <svg class="i"><use href="#i-external"/></svg><span class="mlb-lbl" data-i18n="mermaid.openTab">Open in new tab</span>
+        </button>
+        <button id="mlb-download-png" type="button" class="btn btn-ghost btn-small" data-i18n-title="mermaid.downloadPng" title="Download PNG">
+          <svg class="i"><use href="#i-download"/></svg><span class="mlb-lbl" data-i18n="mermaid.downloadPng">Download PNG</span>
+        </button>
+        <span class="mlb-sep" aria-hidden="true"></span>
+        <button id="mlb-close" type="button" class="icon-btn" data-i18n-title="close" data-i18n-aria="close" title="Close (Esc)" aria-label="Close">
+          <svg class="i"><use href="#i-x"/></svg>
+        </button>
+      </div>
+    </header>
+    <div id="mlb-viewport" class="mlb-viewport">
+      <div id="mlb-canvas" class="mlb-canvas"></div>
+    </div>
+    <footer class="mlb-foot" data-i18n="mermaid.hint">Scroll to zoom · Drag to pan · Double-click to toggle zoom · Esc to close</footer>
+  </div>
+</dialog>
+
+<dialog id="mermaid-editor" class="dialog mermaid-editor-dlg" aria-labelledby="med-title">
+  <div class="dialog-head">
+    <h2 id="med-title" data-i18n="mermaid.editHeading">Edit Mermaid diagram</h2>
+    <button id="med-close" type="button" class="icon-btn" data-i18n-aria="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body">
+    <textarea id="med-input" class="med-input" rows="10" spellcheck="false" data-i18n-aria="mermaid.editHeading" aria-label="Edit Mermaid diagram"></textarea>
+    <div class="med-actions">
+      <button id="med-delete" type="button" class="btn btn-ghost med-danger" data-i18n="mermaid.delete">Delete diagram</button>
+      <span class="sb-spacer"></span>
+      <button id="med-cancel" type="button" class="btn" data-i18n="mermaid.cancel">Cancel</button>
+      <button id="med-save" type="button" class="btn btn-primary" data-i18n="mermaid.save">Apply</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="img-editor" class="dialog img-editor-dlg" aria-labelledby="ie-title">
+  <div class="ie-shell">
+    <header class="ie-head">
+      <div class="ie-title-wrap">
+        <h2 id="ie-title" data-i18n="ie.heading">Edit image</h2>
+        <span id="ie-info" class="ie-info"></span>
+      </div>
+      <button id="ie-close" type="button" class="icon-btn" data-i18n-aria="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="ie-toolbar" role="toolbar" data-i18n-aria="ie.heading" aria-label="Edit image">
+      <div class="ie-group">
+        <button id="ie-rot-l" type="button" class="icon-btn" data-i18n-title="ie.rotLeft" data-i18n-aria="ie.rotLeft" title="Rotate left 90°" aria-label="Rotate left 90°"><svg class="i"><use href="#i-restore"/></svg></button>
+        <button id="ie-rot-r" type="button" class="icon-btn" data-i18n-title="ie.rotRight" data-i18n-aria="ie.rotRight" title="Rotate right 90°" aria-label="Rotate right 90°"><svg class="i"><use href="#i-rotate-cw"/></svg></button>
+        <button id="ie-flip-h" type="button" class="icon-btn" data-i18n-title="ie.flipH" data-i18n-aria="ie.flipH" title="Flip horizontal" aria-label="Flip horizontal"><svg class="i"><use href="#i-flip-h"/></svg></button>
+        <button id="ie-flip-v" type="button" class="icon-btn" data-i18n-title="ie.flipV" data-i18n-aria="ie.flipV" title="Flip vertical" aria-label="Flip vertical"><svg class="i"><use href="#i-flip-v"/></svg></button>
+      </div>
+      <span class="mlb-sep" aria-hidden="true"></span>
+      <div class="ie-group ie-ratios" role="group" data-i18n-aria="ie.ratio" aria-label="Crop aspect ratio">
+        <button type="button" class="btn btn-ghost btn-small" data-ie-ratio="0" aria-pressed="true" data-i18n="ie.free">Free</button>
+        <button type="button" class="btn btn-ghost btn-small" data-ie-ratio="1.7777778" aria-pressed="false">16:9</button>
+        <button type="button" class="btn btn-ghost btn-small" data-ie-ratio="1.3333333" aria-pressed="false">4:3</button>
+        <button type="button" class="btn btn-ghost btn-small" data-ie-ratio="1" aria-pressed="false">1:1</button>
+      </div>
+      <span class="mlb-sep" aria-hidden="true"></span>
+      <div class="ie-group ie-size">
+        <input id="ie-w" type="number" min="16" max="4096" step="1" data-i18n-aria="ie.width" aria-label="Width (px)" data-i18n-title="ie.width" title="Width (px)">
+        <span class="ie-x" aria-hidden="true">×</span>
+        <input id="ie-h" type="number" min="16" max="4096" step="1" data-i18n-aria="ie.height" aria-label="Height (px)" data-i18n-title="ie.height" title="Height (px)">
+        <button id="ie-lock" type="button" class="btn btn-ghost btn-small" aria-pressed="true" data-i18n-title="ie.lockRatio" data-i18n-aria="ie.lockRatio" title="Lock aspect ratio" aria-label="Lock aspect ratio">🔒</button>
+      </div>
+      <span class="sb-spacer"></span>
+      <button id="ie-reset" type="button" class="btn btn-ghost btn-small" data-i18n="ie.reset">Reset</button>
+    </div>
+    <div id="ie-stage" class="ie-stage">
+      <div id="ie-frame" class="ie-frame">
+        <canvas id="ie-canvas" class="ie-canvas"></canvas>
+        <div id="ie-crop-overlay" class="ie-crop-overlay">
+          <div id="ie-crop-box" class="ie-crop-box" data-ie-drag="move">
+            <span class="ie-grid ie-grid-v1" aria-hidden="true"></span>
+            <span class="ie-grid ie-grid-v2" aria-hidden="true"></span>
+            <span class="ie-grid ie-grid-h1" aria-hidden="true"></span>
+            <span class="ie-grid ie-grid-h2" aria-hidden="true"></span>
+            <span class="ie-handle ie-h-nw" data-ie-drag="nw"></span>
+            <span class="ie-handle ie-h-n" data-ie-drag="n"></span>
+            <span class="ie-handle ie-h-ne" data-ie-drag="ne"></span>
+            <span class="ie-handle ie-h-e" data-ie-drag="e"></span>
+            <span class="ie-handle ie-h-se" data-ie-drag="se"></span>
+            <span class="ie-handle ie-h-s" data-ie-drag="s"></span>
+            <span class="ie-handle ie-h-sw" data-ie-drag="sw"></span>
+            <span class="ie-handle ie-h-w" data-ie-drag="w"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="ie-foot">
+      <span id="ie-note" class="ie-note" data-i18n="ie.hint">Drag corners or edges to crop</span>
+      <div class="ie-foot-actions">
+        <button id="ie-cancel" type="button" class="btn" data-i18n="mermaid.cancel">Cancel</button>
+        <button id="ie-apply" type="button" class="btn btn-primary" data-i18n="mermaid.save">Apply</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
 <script src="i18n.js"></script>
 <script src="lib/marked.min.js"></script>
+<script src="lib/turndown.min.js"></script>
+<script src="lib/turndown-plugin-gfm.min.js"></script>
 <!-- Syntax highlight from CDN; the app still works (without colors) if it fails to load.
      Mermaid is loaded on demand by app.js only when a document contains a ```mermaid block. -->
 <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js" crossorigin="anonymous"></script>
