@@ -1,5 +1,5 @@
 /* MD Helper Service Worker - Offline-first caching */
-var CACHE_NAME = "mdhelper-v7";
+var CACHE_NAME = "mdhelper-v8";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -10,7 +10,9 @@ var CORE_ASSETS = [
   "./manifest.json",
   "./lib/github-markdown-light.css",
   "./lib/github.min.css",
-  "./lib/marked.min.js"
+  "./lib/marked.min.js",
+  "./lib/turndown.min.js",
+  "./lib/turndown-plugin-gfm.min.js"
 ];
 
 self.addEventListener("install", function (event) {

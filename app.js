@@ -2877,7 +2877,7 @@
           .replace(/(?:<br>\s*)+$/g, "")
           .replace(/^(?:\s*<br>)+/g, "")
           .replace(/\s*\n\s*/g, " ")
-          .replace(/\|/g, "\\|")
+          .replace(/(\\*)\|/g, function (m, bs) { return bs.length % 2 === 1 ? m : bs + "\\|"; })
           .trim();
       });
     }).filter(function (row) { return row.length; });
@@ -3544,7 +3544,8 @@
     tablePicker = pop;
   }
 
-  function insertProHtml(html) {
+  function insertProHtml(html, cleanPaste) {
+    var existingNodes = cleanPaste ? new Set(proEditor.querySelectorAll("[style], [align], font, span")) : null;
     if (!document.execCommand("insertHTML", false, html)) {
       var selection = window.getSelection();
       if (selection && selection.rangeCount) {
@@ -3560,6 +3561,42 @@
           selection.addRange(range);
         }
       }
+    }
+    if (cleanPaste) {
+      proEditor.querySelectorAll("[style], [align]").forEach(function (el) {
+        if (existingNodes.has(el)) return;
+        var tag = el.tagName.toLowerCase();
+        if (el.closest("[data-math]") || el.closest(".mermaid-wrap")) return;
+        if (tag === "td" || tag === "th") {
+          var a = getCellAlign(el);
+          el.removeAttribute("style");
+          if (a) {
+            el.setAttribute("align", a);
+            el.style.textAlign = a;
+          } else {
+            el.removeAttribute("align");
+          }
+          return;
+        }
+        el.removeAttribute("style");
+        el.removeAttribute("align");
+      });
+      proEditor.querySelectorAll("font").forEach(function (el) {
+        if (existingNodes.has(el)) return;
+        var parent = el.parentNode;
+        if (!parent) return;
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        el.remove();
+      });
+      proEditor.querySelectorAll("span").forEach(function (el) {
+        if (existingNodes.has(el)) return;
+        if (el.attributes.length === 0 && !el.closest("pre") && !el.closest("[data-math]") && !el.closest(".mermaid-wrap")) {
+          var parent = el.parentNode;
+          if (!parent) return;
+          while (el.firstChild) parent.insertBefore(el.firstChild, el);
+          el.remove();
+        }
+      });
     }
     enhanceProNodes(proEditor);
     rememberProSelection();
@@ -4203,6 +4240,290 @@
     });
   }
 
+  // ---------- Turndown: Web HTML -> Pure Markdown for Pro Paste ----------
+  var turndownService = null;
+
+  function unwrapDomNode(el) {
+    var parent = el && el.parentNode;
+    if (!parent) return;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    el.remove();
+  }
+
+  function wrapDomContents(el, tag) {
+    var wrapper = el.ownerDocument.createElement(tag);
+    while (el.firstChild) wrapper.appendChild(el.firstChild);
+    el.appendChild(wrapper);
+  }
+
+  function prepareHtmlForTurndown(html) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var body = doc.body;
+
+    // 1. Remove non-content elements
+    body.querySelectorAll(
+      "script, style, noscript, iframe, object, embed, form, button, select, textarea, link, meta, template, canvas, audio, video"
+    ).forEach(function (el) { el.remove(); });
+
+    // Remove stray UI SVG icons (keep Mermaid diagrams and KaTeX math)
+    body.querySelectorAll("svg").forEach(function (el) {
+      if (!el.closest(".mermaid-wrap") && !el.closest("[data-math]")) el.remove();
+    });
+
+    // Remove hidden elements (invisible web UI / screen-reader chrome)
+    body.querySelectorAll("[hidden], [style]").forEach(function (el) {
+      if (el.closest("[data-math]") || el.closest(".mermaid-wrap")) return;
+      if (el.hasAttribute("hidden") || /(?:^|;)\s*display\s*:\s*none\b/i.test(el.getAttribute("style") || "")) {
+        el.remove();
+      }
+    });
+
+    // 2. Preserve semantic bold / italic / strikethrough encoded via inline CSS (e.g. Google Docs, Notion)
+    body.querySelectorAll("b[style], strong[style]").forEach(function (el) {
+      var fw = (el.style && el.style.fontWeight || "").toLowerCase().trim();
+      var num = parseInt(fw, 10);
+      if (fw === "normal" || (!isNaN(num) && num < 600)) unwrapDomNode(el);
+    });
+
+    body.querySelectorAll("span[style]").forEach(function (el) {
+      if (el.closest("pre, code, [data-math], .mermaid-wrap")) return;
+      var st = el.style;
+      if (!st) return;
+      var fw = (st.fontWeight || "").toLowerCase().trim();
+      var fwNum = parseInt(fw, 10);
+      var isBold = fw === "bold" || fw === "bolder" || (!isNaN(fwNum) && fwNum >= 600);
+      var isItalic = (st.fontStyle || "").toLowerCase().trim() === "italic";
+      var td = (st.textDecoration || st.textDecorationLine || "").toLowerCase();
+      var isStrike = td.indexOf("line-through") >= 0;
+      if (isStrike && !el.closest("del, s, strike")) wrapDomContents(el, "del");
+      if (isItalic && !el.closest("em, i")) wrapDomContents(el, "em");
+      if (isBold && !el.closest("strong, b, h1, h2, h3, h4, h5, h6, th")) wrapDomContents(el, "strong");
+    });
+
+    // 3. Sanitize links & images and drop empty anchor chrome (e.g. heading # anchors)
+    body.querySelectorAll("a[href]").forEach(function (a) {
+      var safe = safePasteUrl(a.getAttribute("href") || "", false);
+      if (!safe) a.removeAttribute("href");
+      else a.setAttribute("href", safe);
+      if (!a.textContent.trim() && !a.querySelector("img")) a.remove();
+    });
+
+    body.querySelectorAll("img").forEach(function (img) {
+      var safe = safePasteUrl(img.getAttribute("src") || "", true);
+      if (!safe) {
+        img.remove();
+        return;
+      }
+      img.setAttribute("src", safe);
+      img.setAttribute("alt", (img.getAttribute("alt") || "").replace(/\s+/g, " ").trim());
+    });
+
+    // 4. Normalize non-breaking spaces outside code blocks
+    var walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, null);
+    var textNode;
+    while ((textNode = walker.nextNode())) {
+      if (textNode.nodeValue && textNode.nodeValue.indexOf("\u00a0") >= 0) {
+        var p = textNode.parentElement;
+        if (!p || !p.closest("pre, code")) {
+          textNode.nodeValue = textNode.nodeValue.replace(/\u00a0/g, " ");
+        }
+      }
+    }
+
+    return body;
+  }
+
+  function getTurndownService() {
+    if (turndownService) return turndownService;
+    if (!window.TurndownService) return null;
+    var td = new window.TurndownService({
+      headingStyle: "atx",
+      hr: "---",
+      bulletListMarker: "-",
+      codeBlockStyle: "fenced",
+      fence: "```",
+      emDelimiter: "*",
+      strongDelimiter: "**",
+      linkStyle: "inlined"
+    });
+    if (window.turndownPluginGfm && window.turndownPluginGfm.gfm) {
+      td.use(window.turndownPluginGfm.gfm);
+    }
+
+    // Standard GFM double-tilde strikethrough (overrides single-tilde in turndown-plugin-gfm)
+    td.addRule("mdStrikethrough", {
+      filter: ["del", "s", "strike"],
+      replacement: function (content) {
+        return content.trim() ? "~~" + content + "~~" : content;
+      }
+    });
+
+    // Task list checkboxes inside <li> (direct child or wrapped in <p>/<label>)
+    td.addRule("mdTaskCheckbox", {
+      filter: function (node) {
+        return node.nodeName === "INPUT" && node.type === "checkbox" && !!(node.closest && node.closest("li"));
+      },
+      replacement: function (_content, node) {
+        return (node.checked ? "[x]" : "[ ]") + " ";
+      }
+    });
+
+    // Preserve KaTeX math nodes copied from MD Helper
+    td.addRule("mdMath", {
+      filter: function (node) {
+        return node.nodeType === 1 && node.hasAttribute("data-math");
+      },
+      replacement: function (_content, node) {
+        var code = node.getAttribute("data-math") || "";
+        return node.classList.contains("math-block")
+          ? "\n\n$$\n" + code + "\n$$\n\n"
+          : "$" + code + "$";
+      }
+    });
+
+    // Preserve Mermaid diagrams copied from MD Helper
+    td.addRule("mdMermaid", {
+      filter: function (node) {
+        return node.nodeType === 1 && node.classList.contains("mermaid-wrap");
+      },
+      replacement: function (_content, node) {
+        var mmd = (node.getAttribute("data-mermaid-code") || "").replace(/\n$/, "");
+        var ticks = (mmd.match(/`+/g) || []).reduce(function (n, s) { return Math.max(n, s.length); }, 2) + 1;
+        var fence = new Array(ticks + 1).join("`");
+        return "\n\n" + fence + "mermaid\n" + mmd + "\n" + fence + "\n\n";
+      }
+    });
+
+    // Preserve GitHub-style Alerts copied from GitHub or MD Helper
+    td.addRule("mdAlert", {
+      filter: function (node) {
+        return node.nodeType === 1 && node.classList.contains("markdown-alert");
+      },
+      replacement: function (_content, node) {
+        var type = (node.getAttribute("data-alert") || "").toUpperCase();
+        if (!type) {
+          var m = (node.className || "").match(/markdown-alert-(note|tip|important|warning|caution)/i);
+          type = m ? m[1].toUpperCase() : "NOTE";
+        }
+        var clone = node.cloneNode(true);
+        clone.querySelectorAll(".markdown-alert-title").forEach(function (t) { t.remove(); });
+        var body = td.turndown(clone).trim();
+        var lines = body ? body.split("\n").map(function (l) { return "> " + l; }).join("\n") : "> ";
+        return "\n\n> [!" + type + "]\n" + lines + "\n\n";
+      }
+    });
+
+    // Fenced code blocks for any <pre> (including <pre> without direct <code> child or syntax spans)
+    td.addRule("mdFencedPre", {
+      filter: "pre",
+      replacement: function (_content, node) {
+        var code = node.querySelector("code");
+        var srcEl = code || node;
+        var text = (srcEl.textContent || "").replace(/^\n+|\n+$/g, "");
+        var ticks = (text.match(/`+/g) || []).reduce(function (n, s) { return Math.max(n, s.length); }, 2) + 1;
+        var fence = new Array(ticks + 1).join("`");
+        var cls = ((code && code.className) || "") + " " + (node.className || "") + " " +
+          ((node.parentNode && node.parentNode.className) || "");
+        var langMatch = cls.match(/(?:^|\s)(?:language-|lang-|highlight-source-|highlight-text-)([\w+-]+)/i);
+        var lang = langMatch ? langMatch[1] : "";
+        return "\n\n" + fence + lang + "\n" + text + "\n" + fence + "\n\n";
+      }
+    });
+
+    // Strip layout tables containing nested tables instead of keeping raw HTML
+    td.addRule("mdLayoutTable", {
+      filter: function (node) {
+        return node.nodeName === "TABLE" && !!node.querySelector("table");
+      },
+      replacement: function (content) {
+        return "\n\n" + content.trim() + "\n\n";
+      }
+    });
+
+    // Convert all standard tables (including headerless web tables) into GFM pipe tables
+    td.addRule("mdTable", {
+      filter: function (node) {
+        return node.nodeName === "TABLE" && !node.querySelector("table");
+      },
+      replacement: function (_content, node) {
+        var mdTbl = proTable(node);
+        return mdTbl ? "\n\n" + mdTbl + "\n\n" : "";
+      }
+    });
+
+    // Clean safe Markdown images
+    td.addRule("mdCleanImage", {
+      filter: "img",
+      replacement: function (_content, node) {
+        var src = safePasteUrl(node.getAttribute("src") || "", true);
+        if (!src) return "";
+        var alt = escapeMarkdownText((node.getAttribute("alt") || "").replace(/\s+/g, " ").trim());
+        return "![" + alt + "](" + markdownUrl(src) + ")";
+      }
+    });
+
+    // Clean safe Markdown links (drop empty links)
+    td.addRule("mdCleanLink", {
+      filter: function (node) {
+        return node.nodeName === "A" && node.hasAttribute("href");
+      },
+      replacement: function (content, node) {
+        var href = safePasteUrl(node.getAttribute("href") || "", false);
+        var label = content.trim();
+        if (!href) return label;
+        if (!label) return "";
+        var title = (node.getAttribute("title") || "").replace(/"/g, '\\"').trim();
+        var titlePart = title ? ' "' + title + '"' : "";
+        return "[" + label + "](" + markdownUrl(href) + titlePart + ")";
+      }
+    });
+
+    turndownService = td;
+    return td;
+  }
+
+  function htmlToMarkdown(html) {
+    if (!html) return "";
+    var td = getTurndownService();
+    if (!td) return "";
+    try {
+      var body = prepareHtmlForTurndown(html);
+      var md = td.turndown(body);
+      return md.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function isProSelectionInInlineBlock() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    var node = sel.anchorNode;
+    if (!node || !proEditor.contains(node)) return false;
+    var el = node.nodeType === 1 ? node : node.parentElement;
+    while (el && el !== proEditor) {
+      if (/^(P|LI|TD|TH|H[1-6])$/.test(el.tagName)) {
+        return (el.textContent || "").trim().length > 0;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function proPasteHtmlFromMarkdown(md) {
+    var html = buildHtml(md);
+    if (!isProSelectionInInlineBlock()) return html;
+    var tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    var children = Array.prototype.filter.call(tmp.childNodes, function (n) {
+      return !(n.nodeType === 3 && !n.nodeValue.trim());
+    });
+    if (children.length === 1 && children[0].nodeType === 1 && children[0].tagName === "P") {
+      return children[0].innerHTML;
+    }
+    return html;
+  }
+
   function pasteIntoPro(e) {
     if (app.dataset.mode !== "pro" || !e.clipboardData) return;
     var active = document.activeElement;
@@ -4211,12 +4532,11 @@
       (e.target && e.target.nodeType === 1 && proEditor.contains(e.target));
     if (!inPro) return;
     var html = e.clipboardData.getData("text/html");
-    var richHtml = html ? normalizePastedTables(sanitizePastedHtml(html)) : "";
     var plain = e.clipboardData.getData("text/plain");
     var images = extractClipboardImages(e.clipboardData);
 
     // Handle direct image paste (screenshots, copied files, or "Copy image")
-    if (images.length && isImageOnlyHtml(richHtml)) {
+    if (images.length && isImageOnlyHtml(html ? sanitizePastedHtml(html) : "")) {
       e.preventDefault();
       rememberProSelection();
       var imgFile = images[0];
@@ -4240,12 +4560,18 @@
       return;
     }
 
-    var isTsv = !richHtml && plain.indexOf("\t") >= 0;
-    if (!richHtml && !plain) return;
+    var pastedMd = html ? htmlToMarkdown(html) : "";
+    var fallbackRichHtml = (!pastedMd && html && !window.TurndownService)
+      ? normalizePastedTables(sanitizePastedHtml(html))
+      : "";
+    var isTsv = !pastedMd && !fallbackRichHtml && plain.indexOf("\t") >= 0;
+    if (!pastedMd && !fallbackRichHtml && !plain) return;
     e.preventDefault();
+    rememberProSelection();
     restoreProSelection();
-    if (richHtml) insertProHtml(richHtml);
-    else if (isTsv) insertProHtml(normalizePastedTables(plainPasteContent(plain)));
+    if (pastedMd) insertProHtml(proPasteHtmlFromMarkdown(pastedMd), true);
+    else if (fallbackRichHtml) insertProHtml(fallbackRichHtml, true);
+    else if (isTsv) insertProHtml(normalizePastedTables(plainPasteContent(plain)), true);
     else {
       document.execCommand("insertText", false, plain);
       rememberProSelection();
